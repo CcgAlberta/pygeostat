@@ -22,6 +22,13 @@ Install PyGeoStat, set up Python environments, and configure optional tools.
 Learn the basic PyGeoStat workflow with a simple, end-to-end example.
 :::
 
+:::{grid-item-card} ⚙️ Configuration & Parameters
+:link: configuration
+:link-type: ref
+
+Set default values for plotting styles, data handling, and workflow parameters.
+:::
+
 :::{grid-item-card} 📊 Plotting Gallery
 :link: plotting_gallery
 :link-type: ref
@@ -57,6 +64,7 @@ Once you're comfortable with the basics, explore:
 
 installation
 getting_started
+configuration
 plotting_gallery
 view3d
 ```
