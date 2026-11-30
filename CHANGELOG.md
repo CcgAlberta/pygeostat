@@ -54,6 +54,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - `validation_plot()` kept a square box by changing the limits of the axes, so with a figure that is not square (`figsize=(10, 6)`) the `vlim` was ignored and the 45 degree line did not reach the corners. The axes now keep their limits and the box stays square
+- `correlation_matrix_plot()` with `lower_matrix=True` wrote the wrong names under the columns: the x labels were shifted by one, so a cell could be labelled with a variable and itself. The labels now follow the data
 
 ## [1.2.0] - 2025-06-25
 
