@@ -154,7 +154,8 @@ For each layer the panel has:
 - a **Colormap** list with a small preview of each colormap (for a layer coloured by categories, a
   **Palette** list of the palettes that have enough colours);
 - **Colour by**, when the layer has other variables: it is coloured by the one you choose, with its own
-  colour bar. The threshold keeps using the variable the layer was made with. By default a layer made
+  colour bar. The threshold box follows it: it cuts the variable of the colour bar, and a threshold set for
+  another variable is taken off. By default a layer made
   from a `DataFile` keeps its numeric variables and its category column; use
   `gs.view3d(..., other_vars=[...])` to choose them;
 - for a layer coloured by categories, a button for each category in its colour: click one to show only
