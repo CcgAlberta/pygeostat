@@ -24,8 +24,9 @@ class _Source:
 		# The title of the colour bar of each variable
 		self.titles = {} if titles is None else titles
 
-	def cut(self, threshold, section, plane=None, categories=None):
-		"""The part of the mesh in the threshold (min, max of the variable) and in the slice
+	def cut(self, threshold, section, plane=None, categories=None, var=None):
+		"""The part of the mesh in the threshold (min, max of ``var``, which is the variable of the
+		source if None) and in the slice
 		(a dictionary of the slice arguments of view3d), whole if either is None. With
 		``categories`` (category indexes), only the cells of those categories. With a plane (a
 		dictionary with its ``origin`` and ``normal``), only the cut through that plane"""
@@ -34,7 +35,7 @@ class _Source:
 		if threshold is not None:
 			if self.var is None:
 				raise ValueError("`threshold` needs a variable `var`")
-			mesh = mesh.threshold(threshold, scalars=self.var)
+			mesh = mesh.threshold(threshold, scalars=var or self.var)
 		if section is not None:
 			mesh = _slice(mesh, self.griddef, **section)
 		if categories is not None:
@@ -71,8 +72,7 @@ class _Layer:
 		self.crossing = None
 		self.crossing_actor = None
 		self.source = source
-		# The variable the layer is coloured by, which :meth:`Viewer.set_layer` can change. The
-		# threshold keeps using the variable the layer was made with
+		# The variable the layer is coloured by, which :meth:`Viewer.set_layer` can change
 		self.color_var = None if source is None else source.var
 		# The names of the categories shown when the layer is coloured by categories, none for all
 		self.categories = ()
@@ -83,6 +83,19 @@ class _Layer:
 		if data_range is None and 'scalars' in kwargs:
 			data_range = mesh.get_data_range(kwargs['scalars'])
 		self.data_range = data_range
+
+	def threshold_for(self, color_var):
+		"""The variable a threshold cuts when the layer is coloured by ``color_var``: that variable, so
+		that the threshold and the colour bar speak of the same values, unless it has categories, when the
+		variable the layer was made with"""
+		if self.source is None:
+			return None
+		return color_var if self.source.colourings.get(color_var, True) is None else self.source.var
+
+	@property
+	def threshold_var(self):
+		"""The variable the threshold of the layer cuts now"""
+		return self.threshold_for(self.color_var)
 
 	@property
 	def key(self):
@@ -260,8 +273,9 @@ class Viewer:
 			color_by (str): colour the layer by another of its variables, one of
 				:attr:`color_options`. A variable with categories is coloured as in
 				:func:`gs.view3d() <pygeostat.plotting3d.viewer.view3d>`; the colour limits of a
-				continuous one are its range. The threshold keeps using the variable the layer was
-				made with. If None, unchanged
+				continuous one are its range. A threshold cuts the variable the layer is coloured by (the
+				variable it was made with, for a layer coloured by categories) and is taken off when
+				that variable changes. If None, unchanged
 
 		The slice arguments work as in :func:`gs.view3d() <pygeostat.plotting3d.viewer.view3d>`.
 		Changing a slice that is already shown needs only the arguments that change. A layer
@@ -317,12 +331,18 @@ class Viewer:
 			annotations = layer.kwargs.get('annotations') if recolour is None else recolour[2].get('annotations')
 			shown = [i for i, category in annotations.items() if category in new_categories]
 		slice_args = (orient, slice_number, slice_coordinate, slice_thickness, pointtol)
-		cut = threshold is not None or any(v is not None for v in slice_args) or categories is not None
+		# A threshold is in the units of the variable it cuts, so it is taken off when the layer is coloured by
+		# another variable, unless a new one is given
+		new_var = None if layer.source is None else layer.threshold_for(
+			layer.color_var if recolour is None else recolour[0])
+		retarget = layer.threshold is not None and threshold is None and new_var != layer.threshold_var
+		cut = threshold is not None or any(v is not None for v in slice_args) or categories is not None or retarget
 		if cut:
 			if layer.source is None:
 				raise ValueError("Layer '{}' was added as a mesh, so it cannot be thresholded, sliced or "
 								 "filtered by category".format(name))
-			new_threshold = layer.threshold if threshold is None else None if threshold is False else tuple(threshold)
+			new_threshold = None if retarget else layer.threshold if threshold is None else (
+				None if threshold is False else tuple(threshold))
 			if new_threshold is not None and not new_threshold[0] <= new_threshold[1]:
 				raise ValueError("`threshold` must be (min, max) with min not above max")
 			new_section = layer.section
@@ -332,14 +352,19 @@ class Viewer:
 			# threshold or slice that leaves nothing is
 			checked = _Source(layer.source.mesh if recolour is None else recolour[3], layer.source.var,
 							  layer.source.griddef)
-			if checked.cut(new_threshold, new_section, None, shown).n_cells == 0:
+			if checked.cut(new_threshold, new_section, None, shown, var=new_var).n_cells == 0:
 				raise ValueError("Nothing is left of layer '{}' with this threshold, slice and "
 								 "categories".format(name))
+		if cut:
+			# Set before the layer is recoloured, which draws it: with the old threshold the draw would cut
+			# the new variable with numbers that belong to the other one
+			layer.threshold, layer.section = new_threshold, new_section
 		if recolour is not None:
 			self._recolour(layer, *recolour)
 		if cut:
-			layer.threshold, layer.section, layer.categories = new_threshold, new_section, new_categories
-			self._place(layer)
+			layer.categories = new_categories
+			if recolour is None or categories is not None:
+				self._place(layer)
 		if opacity is not None:
 			layer.kwargs['opacity'] = opacity
 			if layer.actor is not None:
@@ -478,7 +503,8 @@ class Viewer:
 		"""Draw a layer again from its source, with its threshold, slice and, for blocks, the
 		slicer's plane. A plane that misses the layer leaves nothing to draw."""
 		plane = self._plane() if layer.kind == 'blocks' else None
-		layer.mesh = layer.source.cut(layer.threshold, layer.section, plane, layer.shown_categories)
+		layer.mesh = layer.source.cut(layer.threshold, layer.section, plane, layer.shown_categories,
+									  var=layer.threshold_var)
 		if not layer.mesh.n_cells:
 			if layer.actor is not None:
 				self.plotter.remove_actor(layer.actor)
@@ -643,7 +669,7 @@ class Viewer:
 		tubes = mesh.extract_cells(np.flatnonzero(np.isin(segment, np.flatnonzero(crossing))))
 		if tubes.n_cells:
 			tubes = _Source(tubes, layer.source.var, layer.source.griddef).cut(
-				layer.threshold, layer.section, None, layer.shown_categories)
+				layer.threshold, layer.section, None, layer.shown_categories, var=layer.threshold_var)
 		if tubes.n_cells:
 			half = slicer['tolerance'] / 2
 			tubes = tubes.clip(normal=normal, origin=origin + half * normal, invert=True)
