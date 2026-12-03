@@ -1667,7 +1667,7 @@ def coloured_holes(two_holes):
 
 def test_set_layer_color_by(coloured_holes):
     """The layer is coloured by the other variable, with its own colour limits, colour bar and
-    categories, and goes back to its first one; the threshold keeps using the first variable."""
+    categories, and goes back to its first one; a threshold is taken off when the variable it cuts changes."""
     viewer = coloured_holes
     layer = viewer._layers[0]
     assert layer.color_var == 'Au' and list(layer.source.colourings) == ['Au', 'Cu', 'code']
@@ -1676,8 +1676,8 @@ def test_set_layer_color_by(coloured_holes):
     assert layer.color_var == 'Cu' and layer.kwargs['scalars'] == 'Cu' and layer.clim == (10.0, 70.0)
     assert layer.data_range == (10.0, 70.0) and 'Cu' in viewer.plotter.scalar_bars.keys()
     assert 'Au' not in viewer.plotter.scalar_bars.keys()
-    assert layer.threshold == (2, 8) and not layer.actor.visibility
-    assert layer.mesh.n_cells == layer.source.cut((2, 8), None).n_cells
+    assert layer.threshold is None and not layer.actor.visibility
+    assert layer.mesh.n_cells == layer.source.mesh.n_cells
     viewer.set_layer('Au', color_by='code', threshold=False)
     assert layer.kwargs['scalars'] == 'category index' and layer.kwargs['annotations'] == {0: 'a', 1: 'b'}
     assert layer.clim is None and layer.categorical and 'code' in viewer.plotter.scalar_bars.keys()
@@ -1685,6 +1685,54 @@ def test_set_layer_color_by(coloured_holes):
     viewer.set_layer('Au', color_by='Au')
     assert layer.kwargs['scalars'] == 'Au' and layer.clim == (1.0, 7.0) and 'Au' in viewer.plotter.scalar_bars.keys()
     assert 'code' not in viewer.plotter.scalar_bars.keys()
+
+
+def test_threshold_cuts_the_variable_the_layer_is_coloured_by(coloured_holes):
+    """A threshold on a layer coloured by Cu is in Cu (the values of its colour bar), not in Au, and
+    it is taken off when the colour changes to another variable; a variable with categories leaves the
+    threshold on the variable the layer was made with."""
+    viewer = coloured_holes
+    layer = viewer._layers[0]
+    viewer.set_layer('Au', threshold=(2, 8))
+    assert layer.threshold_var == 'Au' and layer.mesh.n_cells < layer.source.mesh.n_cells
+    viewer.set_layer('Au', color_by='Cu')
+    assert layer.threshold is None and layer.threshold_var == 'Cu'
+    viewer.set_layer('Au', threshold=(45, 80))
+    cu = layer.mesh.cell_data['Cu']
+    assert layer.mesh.n_cells == (layer.source.mesh.cell_data['Cu'] >= 45).sum() and cu.min() >= 45
+    # With Au as the cut variable, (45, 80) would leave nothing: Au only goes up to 8
+    # A threshold given with the new colour is kept; one made for the same variable is kept too
+    viewer.set_layer('Au', opacity=0.5)
+    assert layer.threshold == (45, 80)
+    viewer.set_layer('Au', color_by='code')                  # categories: the threshold goes back to Au
+    assert layer.threshold_var == 'Au' and layer.threshold is None
+    viewer.set_layer('Au', color_by='Cu', threshold=(45, 80))
+    assert layer.threshold == (45, 80) and layer.mesh.cell_data['Cu'].min() >= 45
+
+
+def test_colouring_a_thresholded_layer_by_another_variable_draws_it_once(coloured_holes, monkeypatch):
+    """The layer is not drawn first with the old threshold on the new variable (which leaves nothing of it)."""
+    viewer = coloured_holes
+    layer = viewer._layers[0]
+    viewer.set_layer('Au', threshold=(2, 8))
+    drawn = []
+    place = viewer._place
+    monkeypatch.setattr(viewer, '_place', lambda l: (place(l), drawn.append((l.threshold, l.mesh.n_cells)))[0])
+    viewer.set_layer('Au', color_by='Cu')
+    assert drawn == [(None, layer.source.mesh.n_cells)]
+    drawn.clear()
+    viewer.set_layer('Au', color_by='Au', threshold=(3, 6))
+    assert drawn == [((3, 6), layer.mesh.n_cells)] and 0 < layer.mesh.n_cells < layer.source.mesh.n_cells
+
+
+def test_holes_on_the_slice_follow_the_threshold_of_the_colour_variable(coloured_holes):
+    """The drill holes that cross the slicer's plane are cut by the same variable as the layer."""
+    viewer = coloured_holes
+    layer = viewer._layers[0]
+    viewer.set_layer('Au', color_by='Cu', threshold=(45, 80))
+    viewer.set_slicer(enabled=True, origin=(25, 0, 15), normal=(0, 0, 1), tolerance=40, show_holes=True)
+    assert layer.crossing is not None and layer.crossing.n_cells > 0
+    assert layer.crossing.cell_data['Cu'].min() >= 45
 
 
 def test_colour_bar_keeps_its_place_when_the_layer_is_coloured_by_another_variable(coloured_holes):
