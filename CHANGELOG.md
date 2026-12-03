@@ -19,6 +19,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Viewer.set_background()`, `set_scene()`, `set_axis_ticks()`, `fit_view()`, `set_parallel_projection()`,
   `set_camera_view()`, `interval_info()`, `save_screenshot()` and `export_html()`, new arguments of
   `Viewer.set_layer()` and the `other_vars` argument of `gs.view3d()` (#151)
+- `gs.ExampleData('oilsands_kt3dn')`: the kriged estimate of the oil sands data on every block of its 34 x 60 x 14 grid
+
+### Fixed
+- 3D viewer: the ruler stays on the screen and the view stays where it is when the vertical exaggeration changes
+- 3D panel: the opacity and tube radius sliders change the layer while they are dragged (the tube radius slider used to draw the tubes when it was let go)
+- 3D viewer: the colour bars share the right side of the window, and a colour bar keeps its place when its layer is coloured by another variable
+- 3D viewer: a threshold cuts the variable the layer is coloured by, and is taken off when that variable changes
 
 ## [1.2.0] - 2025-06-25
 
