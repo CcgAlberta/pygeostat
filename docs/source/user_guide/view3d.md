@@ -160,7 +160,7 @@ For each layer the panel has:
 - for a layer coloured by categories, a button for each category in its colour: click one to show only
   that category, click more to add them, and **Show all** shows every category again;
 - **Show cell edges**, for a block layer;
-- a **Tube radius** slider, for a layer of drill holes. The tubes are drawn again when you let go.
+- a **Tube radius** slider, for a layer of drill holes. The tubes are drawn again as you drag it.
 
 Values that depend on the data are typed, and applied on Enter or when you leave the box. A value that
 does not work, such as a minimum above the maximum or a threshold that leaves nothing, is explained in
