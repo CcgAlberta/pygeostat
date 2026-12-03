@@ -414,11 +414,18 @@ class Viewer:
 			layer.data_range = data_range
 		kept = {key: value for key, value in layer.kwargs.items() if key not in (
 			'scalars', 'cmap', 'clim', 'annotations', 'n_colors', 'scalar_bar_args')}
+		# The bar of the variable it had goes if no other layer uses it, and the new bar takes its place
+		# (not the next free one, which would move the bar to the left at every other variable)
+		left = old != title and not any(
+			other.kwargs.get('scalar_bar_args', {}).get('title') == old for other in self._layers if other is not layer)
+		if left and title not in self._bar_slots:
+			self._bar_slots[title] = self._bar_slots[old]
 		layer.kwargs = {**kept, **colours, 'scalar_bar_args': self._placed_bar({'title': title})}
 		self._place(layer)
-		if old != title and not any(other.kwargs.get('scalar_bar_args', {}).get('title') == old
-									for other in self._layers):
+		if left:
+			self._bar_slots.pop(old)
 			self.plotter.remove_scalar_bar(old)
+			self._arrange_bars()
 
 	def interval_info(self, name, cell, on_slice=False):
 		"""
@@ -488,17 +495,45 @@ class Viewer:
 		"""The colour bar arguments with a position of its own, where PyVista would put the bar in
 		its next free place. PyVista takes a bar down with the layer it was made for only if it
 		chose the place itself, so a bar with a position stays while the slicer redraws the layer,
-		instead of a new bar being made at every move"""
-		import pyvista as pv
+		instead of a new bar being made at every move. The bars share the right side of the window,
+		the first at the top (see :meth:`_bar_geometry`); a fourth bar starts a new column to the left"""
 		from pyvista.plotting.scalar_bars import MAX_N_COLOR_BARS
-		theme = pv.global_theme.colorbar_vertical
-		slot = self._bar_slots.setdefault(bar_args['title'], len(self._bar_slots))
-		if slot >= MAX_N_COLOR_BARS:
-			raise RuntimeError("There is room for {} colour bars, name fewer variables or labels".format(
-				MAX_N_COLOR_BARS))
-		return {'color': _BACKGROUNDS[self._background][1], **bar_args, 'vertical': True,
-				'width': theme.width, 'height': theme.height, 'position_x': theme.position_x - slot * (theme.width + 0.2 * theme.width),
-				'position_y': theme.position_y}
+		title = bar_args['title']
+		if title not in self._bar_slots:
+			slot = next(i for i in range(len(self._bar_slots) + 1) if i not in self._bar_slots.values())
+			if slot >= MAX_N_COLOR_BARS:
+				raise RuntimeError("There is room for {} colour bars, name fewer variables or labels".format(
+					MAX_N_COLOR_BARS))
+			self._bar_slots[title] = slot
+			self._arrange_bars()
+		return {'color': _BACKGROUNDS[self._background][1], 'title_font_size': 14, 'label_font_size': 12,
+				**bar_args, 'vertical': True, 'width': 0.08, **self._bar_geometry(title)}
+
+	def _bar_geometry(self, title):
+		"""Where the colour bar of ``title`` goes: the bars of a column of the right side share its height,
+		so that two bars fill the right side between them (one on the top half, one on the bottom half)
+		and three have a third each. A single bar has a little over half of it"""
+		slot = self._bar_slots[title]
+		column = slot // _BARS_PER_COLUMN
+		mates = sorted({s for s in self._bar_slots.values() if s // _BARS_PER_COLUMN == column})
+		room = min(0.94 / len(mates), 0.61)               # the height of the place of a bar, with its title
+		height = room - 0.06
+		return {'height': height, 'position_x': 0.88 - column * 0.12,
+				'position_y': 0.97 - mates.index(slot) * room - 0.06 - height}
+
+	def _arrange_bars(self):
+		"""Give the bars that are already drawn the place that :meth:`_bar_geometry` has for them now, after
+		a bar was added or left"""
+		for layer in self._layers:
+			args = layer.kwargs.get('scalar_bar_args')
+			if args is not None and args['title'] in self._bar_slots:
+				args.update(self._bar_geometry(args['title']))
+		for title in list(self.plotter.scalar_bars.keys()):
+			if title in self._bar_slots:
+				place = self._bar_geometry(title)
+				bar = self.plotter.scalar_bars[title]
+				bar.SetPosition(place['position_x'], place['position_y'])
+				bar.SetHeight(place['height'])
 
 	def _keep_clim(self, layer):
 		"""Put the colour limits of a layer back on its colour bar. A bar that is reused is widened
@@ -1250,6 +1285,10 @@ def _corners(extents):
 	import numpy as np
 	bounds = np.array(extents, dtype=float).reshape(-1, 3, 2)
 	return bounds[:, :, 0].min(axis=0), bounds[:, :, 1].max(axis=0)
+
+
+# How many colour bars stand above each other at the right of the window before a new column starts
+_BARS_PER_COLUMN = 3
 
 
 # The camera of each view of :meth:`Viewer.set_camera_view`: the direction pyvista looks along, whether
