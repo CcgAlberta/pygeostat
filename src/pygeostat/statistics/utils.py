@@ -172,6 +172,8 @@ def accsim(truth, reals, pinc=None, reals_gaussian=None, data=None, weights=None
     if not global_variance > 0:
         raise ValueError("`global_variance` must be positive")
     gaussian_variances = None
+    if isinstance(reals_gaussian, pd.DataFrame):
+        reals_gaussian = reals_gaussian.values
     if reals_gaussian is not None:
         if len(reals_gaussian) != len(reals) or any(
                 np.shape(g) != np.shape(r) for g, r in zip(reals_gaussian, reals)):

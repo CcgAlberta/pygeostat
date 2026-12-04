@@ -10,6 +10,7 @@ import pytest
 import numpy as np
 import pandas as pd
 import pygeostat as gs
+import matplotlib.markers
 from matplotlib import pyplot as plt
 from matplotlib.collections import LineCollection
 from matplotlib.colors import to_rgb
@@ -1133,4 +1134,2072 @@ def test_variogram_plot_simulation_line_style_sill_and_realization_label():
     assert len(others) == 4 and {line.get_linestyle() for line in others} == {'--'}  # 3 realizations and the reference
     assert sill.get_linestyle() == '-'  # the sill line stays solid
     assert [t.get_text() for t in ax.get_legend().get_texts()] == ['Simulated', 'Reference']
+    plt.close('all')
+
+
+def test_stat_names_presets_lists_and_none():
+    """stat_blk is a preset, a list of names or presets, or off; the names come back in the order of the plot."""
+    from pygeostat.plotting.utils import _stat_names
+    sets = {'all': ['ndat', 'rho', 'mean'], 'minimal': ['rho']}
+    names = ['ndat', 'rho', 'mean']
+    assert _stat_names('all', sets, names) == ['ndat', 'rho', 'mean']
+    assert _stat_names(True, sets, names) == ['ndat', 'rho', 'mean']
+    assert _stat_names('minimal', sets, names) == ['rho']
+    assert _stat_names(['mean', 'ndat'], sets, names) == ['ndat', 'mean']
+    assert _stat_names(('minimal', 'mean'), sets, names) == ['rho', 'mean']
+    for off in (False, None, 'none'):
+        assert _stat_names(off, sets, names) == []
+    with pytest.raises(ValueError, match="'median' is not a valid stat_blk"):
+        _stat_names(['rho', 'median'], sets, names)
+
+def _swath_twin(ax):
+    """The axis of the bars, which shares the x axis with the one of the lines"""
+    return [a for a in ax.figure.axes if a is not ax and a.get_shared_x_axes().joined(a, ax)][0]
+
+
+def test_swath_plot_means_and_counts():
+    data = pd.DataFrame({'x': [0., 1., 2., 3.], 'y': [0., 0., 1., 1.], 'z': [0.] * 4,
+                         'a': [1., 3., 5., np.nan], 'b': [2., 2., 2., 2.]})
+    ax = gs.swath_plot(data, ['a', 'b'], orient='x', x='x', y='y', z='z', nbins=2)
+    lines = {line.get_label(): line.get_ydata() for line in ax.get_lines()}
+    np.testing.assert_allclose(lines['a'], [2., 5.])
+    np.testing.assert_allclose(lines['b'], [2., 2.])
+    twin = _swath_twin(ax)
+    heights = sorted(set(np.round([p.get_height() for p in twin.patches], 3)))
+    assert heights == [1.0, 2.0]  # counts 2, 2 for b and 2, 1 for a
+    assert twin.get_ylabel() == 'Data Count (Bars)' and ax.get_ylabel() == 'Value (lines)'
+    plt.close('all')
+
+
+def test_swath_plot_orients_and_errors():
+    data = gs.ExampleData('3d_estimate')
+    axes = gs.swath_plot(data, ['True', 'Estimate'], orient=['x', 'y', 'z'], nbins=5)
+    assert len(axes) == 3
+    with pytest.raises(ValueError):
+        gs.swath_plot(data, 'True', orient='w')
+    with pytest.raises(ValueError):
+        gs.swath_plot(data, 'nope')
+    flat = pd.DataFrame({'x': [0., 1.], 'z': [0., 0.], 'a': [1., 2.]})
+    with pytest.raises(ValueError, match="'z'"):
+        gs.swath_plot(flat, 'a', orient='z', x='x', y='x', z='z')
+    with pytest.raises(ValueError, match='None of the variables'):
+        gs.swath_plot(flat.assign(a=np.nan), 'a', x='x', y='x', z='z')
+    plt.close('all')
+
+
+def test_swath_plot_fixed_slice_width():
+    data = pd.DataFrame({'x': np.arange(0., 10.5, 0.5), 'y': 0., 'z': 0., 'a': np.arange(21.)})
+    ax = gs.swath_plot(data, 'a', orient='x', x='x', y='y', z='z', width=2.5)
+    np.testing.assert_allclose(ax.get_lines()[0].get_xdata(), [1.25, 3.75, 6.25, 8.75])
+    ax = gs.swath_plot(data, 'a', orient='x', x='x', y='y', z='z', width=50)
+    assert len(ax.get_lines()[0].get_xdata()) == 1
+    with pytest.raises(ValueError, match='positive'):
+        gs.swath_plot(data, 'a', x='x', y='y', z='z', width=0)
+    plt.close('all')
+
+
+def test_swath_plot_labels():
+    data = gs.ExampleData('3d_estimate')
+    ax = gs.swath_plot(data, 'True', orient='x')
+    assert ax.get_ylabel() == 'True (lines)' and len(ax.collections) == 0  # the values are not drawn as points
+    ax = gs.swath_plot(data, ['True', 'Estimate'], orient='x', labels=['Data', 'Estimate'])
+    assert ax.get_ylabel() == 'Value (lines)'
+    assert [t.get_text() for t in ax.texts] == ['Data', 'Estimate']
+    ax = gs.swath_plot(data, ['True', 'Estimate'], orient='x', ylabel='Grade')
+    assert ax.get_ylabel() == 'Grade'
+    plt.close('all')
+
+
+def test_swath_plot_draws_on_the_axis_it_is_given():
+    """With ax, no figure is made: the axis is returned and its twin is in the same figure."""
+    data = gs.ExampleData('3d_estimate')
+    fig, axes = plt.subplots(1, 2)
+    ax = gs.swath_plot(data, 'True', orient='x', ax=axes[1])
+    assert ax is axes[1] and _swath_twin(ax).figure is fig
+    assert plt.get_fignums() == [fig.number]
+    plt.close('all')
+
+
+def test_swath_plot_bar_opacity_and_line_width():
+    data = gs.ExampleData('3d_estimate')
+    ax = gs.swath_plot(data, ['True', 'Estimate'], orient='x')
+    twin = _swath_twin(ax)
+    assert {p.get_alpha() for p in twin.patches} == {gs.Parameters['plotting.swath_plot.bar_alpha']} and ax.get_lines()[0].get_linewidth() == 2
+    ax = gs.swath_plot(data, 'True', orient='x', bar_alpha=0.1, lw=4)
+    twin = _swath_twin(ax)
+    assert {p.get_alpha() for p in twin.patches} == {0.1} and ax.get_lines()[0].get_linewidth() == 4
+    plt.close('all')
+
+
+
+def test_swath_plot_follows_the_style_and_the_parameters():
+    """The figure size, line width and bar opacity come from gs.Parameters."""
+    data = gs.ExampleData('3d_estimate')
+    ax = gs.swath_plot(data, 'True', orient='x')
+    assert tuple(ax.figure.get_size_inches()) == (7, 4.5)
+    saved = {k: gs.Parameters[k] for k in ('plotting.swath_plot.figsize', 'plotting.swath_plot.lw',
+                                          'plotting.swath_plot.bar_alpha')}
+    try:
+        gs.Parameters['plotting.swath_plot.figsize'] = (5, 3)
+        gs.Parameters['plotting.swath_plot.lw'] = 5
+        gs.Parameters['plotting.swath_plot.bar_alpha'] = 0.6
+        ax = gs.swath_plot(data, 'True', orient='x')
+        twin = _swath_twin(ax)
+        assert tuple(ax.figure.get_size_inches()) == (5, 3)
+        assert ax.get_lines()[0].get_linewidth() == 5 and {p.get_alpha() for p in twin.patches} == {0.6}
+    finally:
+        for k, v in saved.items():
+            gs.Parameters[k] = v
+    plt.close('all')
+
+def test_swath_plot_stacks_the_directions_in_one_figure(tmp_path):
+    data = gs.ExampleData('3d_estimate')
+    axes = gs.swath_plot(data, ['True', 'Estimate'], orient=['x', 'y', 'z'], width=2,
+                         figsize=(6, 3), output_file=str(tmp_path / 'swath.png'))
+    assert len(axes) == 3 and len({a.figure for a in axes}) == 1
+    assert tuple(axes[0].figure.get_size_inches()) == (6, 9)
+    assert [a.get_xlabel() for a in axes] == ['Easting (m)', 'Northing (m)', 'Elevation (m)']
+    assert [f.name for f in tmp_path.iterdir()] == ['swath.png']
+    plt.close('all')
+
+
+def test_swath_plot_stacked_panels_use_one_tick_format():
+    data = gs.ExampleData('oilsands')
+    axes = gs.swath_plot(data, 'Bitumen', orient=['x', 'y', 'z'])
+    plt.gcf().canvas.draw()
+    ylabels = [[t.get_text() for t in a.get_yticklabels() if t.get_text()] for a in axes]
+    decimals = {len(t.partition('.')[2]) for labels in ylabels for t in labels}
+    assert len(decimals) == 1
+    xlabels = [t.get_text() for a in axes for t in a.get_xticklabels() if t.get_text()]
+    assert any(',' in t for t in xlabels) and all(',' in t for t in xlabels if len(t) > 4)
+    plt.close('all')
+
+
+def test_swath_plot_labels_on_the_lines_and_counts_with_separators():
+    data = gs.ExampleData('3d_estimate')
+    ax = gs.swath_plot(data, ['True', 'Estimate'], orient='x')
+    twin = _swath_twin(ax)
+    assert ax.get_legend() is None and ax.get_zorder() > twin.get_zorder()
+    for line, text in zip(ax.get_lines(), ax.texts):
+        assert text.get_color() == line.get_color()
+        assert text.xy in zip(*line.get_data())  # at a point of its own line
+    assert twin.yaxis.get_major_formatter()(12345, 0) == '12,345'
+    plt.close('all')
+
+
+def test_swath_plot_both_sides_use_the_same_sizes():
+    data = gs.ExampleData('3d_estimate')
+    ax = gs.swath_plot(data, ['True', 'Estimate'], orient='x')
+    twin = _swath_twin(ax)
+    assert twin.yaxis.label.get_size() == ax.yaxis.label.get_size()
+    assert twin.get_yticklabels()[0].get_size() == ax.get_yticklabels()[0].get_size()
+    plt.close('all')
+
+
+def test_swath_plot_errors_leave_no_figure_open():
+    data = pd.DataFrame({'x': [0., 1.], 'z': [0., 0.], 'a': [1., 2.]})
+    plt.close('all')
+    for call in (lambda: gs.swath_plot(data, 'a', orient=['x', 'z'], x='x', y='x', z='z'),
+                 lambda: gs.swath_plot(data.assign(a=np.nan), 'a', x='x', y='x', z='z'),
+                 lambda: gs.swath_plot(data, 'a', x='x', y='x', z='z', labels=['p', 'q'])):
+        with pytest.raises(ValueError):
+            call()
+    assert plt.get_fignums() == []
+
+
+def test_swath_plot_reads_columns_and_axis_names_of_a_2d_data_set():
+    """A data set with other column names and no z: the columns come from the DataFile, the axis names
+    from the plotting parameters."""
+    data = gs.ExampleData('cluster')  # columns Xlocation and Ylocation, 0.5 to 48.5, 140 samples
+    axes = gs.swath_plot(data, 'Primary', orient=['x', 'y'], nbins=10)
+    centers = 0.5 + 4.8 * (np.arange(10) + 0.5)
+    for ax, name in zip(axes, ('Easting (m)', 'Northing (m)')):
+        np.testing.assert_allclose(ax.get_lines()[0].get_xdata(), centers)
+        assert ax.get_xlabel() == name and ax.get_ylabel() == 'Primary (lines)'
+    with pytest.raises(ValueError, match='`z`'):
+        gs.swath_plot(data, 'Primary', orient='z')
+    names = {k: gs.Parameters[k] for k in ('plotting.xname', 'plotting.unit')}
+    try:
+        gs.Parameters['plotting.xname'], gs.Parameters['plotting.unit'] = 'X location', None
+        assert gs.swath_plot(data, 'Primary', orient='x').get_xlabel() == 'X location'
+    finally:
+        for k, v in names.items():
+            gs.Parameters[k] = v
+    plt.close('all')
+
+
+def test_swath_plot_even_right_ticks_no_tick_at_the_right_edge_and_labels_on_the_lines():
+    data = gs.ExampleData('3d_estimate')
+    axes = gs.swath_plot(data, ['True', 'Estimate'], orient=['x', 'y'], nbins=15)
+    for a in axes:
+        twin = _swath_twin(a)
+        ticks = twin.get_yticks()
+        ticks = ticks[(ticks >= twin.get_ylim()[0]) & (ticks <= twin.get_ylim()[1])]
+        np.testing.assert_allclose(np.diff(ticks), np.diff(ticks)[0])
+        np.testing.assert_allclose(ticks, np.round(ticks))  # counts: whole numbers, not 2.5 shown as 2
+    for nbins in range(5, 30):
+        a = gs.swath_plot(data, ['True', 'Estimate'], nbins=nbins)
+        left, right = a.get_xlim()
+        assert a.get_xticks().max() <= right - 0.08 * (right - left)
+        plt.close('all')
+    assert all([t.get_text() for t in a.texts] == ['True', 'Estimate'] for a in axes)  # on every plot
+    assert list(gs.swath_plot(data, ['True', 'Estimate'], legend=False).texts) == []
+    assert list(gs.swath_plot(data, 'True').texts) == []  # a single line needs no label
+    plt.close('all')
+
+
+def test_swath_plot_label_edge_cases_variable_without_values_coinciding_lines_and_margins():
+    from pygeostat.plotting.swath_plot import _label_lines
+    data = gs.ExampleData('3d_estimate')
+    ax = gs.swath_plot(data.data.assign(Empty=np.nan), ['True', 'Empty'], x=data.x, y=data.y, z=data.z)
+    assert [t.get_text() for t in ax.texts] == ['True']  # no value, no label, and no error
+    means = pd.DataFrame({'a': [1.0, 2.0, 3.0], 'b': [1.0, 2.0, 3.0]}, index=[1, 2, 3])
+    fig, ax = plt.subplots()
+    _label_lines(ax, means, ['a', 'b'], ['A', 'B'], ['red', 'blue'])
+    assert [t.get_va() for t in ax.texts] == ['bottom', 'top']  # not on top of each other
+    # the extra room is only made when there are labels
+    for ax in (gs.swath_plot(data, ['True', 'Estimate'], legend=False), gs.swath_plot(data, 'True')):
+        assert ax.margins()[1] == 0.05
+    assert gs.swath_plot(data, ['True', 'Estimate']).margins()[1] == 0.16
+    plt.close('all')
+
+
+def test_swath_plot_label_is_where_its_line_is_furthest_from_the_others_above_if_it_is_the_higher():
+    from pygeostat.plotting.swath_plot import _label_lines
+    means = pd.DataFrame({'a': [1.0, 1.0, 5.0, 1.0, 1.0], 'b': [1.0, 1.0, 1.0, 1.0, 1.0]}, index=[1, 2, 3, 4, 5])
+    fig, ax = plt.subplots()
+    ax.set_xlim(0, 6)
+    ax.set_ylim(0, 6)
+    _label_lines(ax, means, ['a', 'b'], ['High', 'Low'], ['red', 'blue'])
+    high, low = ax.texts
+    assert (high.xy, high.get_va(), high.get_ha()) == ((3, 5.0), 'bottom', 'center')
+    assert (low.xy, low.get_va()) == ((3, 1.0), 'top')
+    # near the left or right edge the label grows inwards, so it stays inside the plot
+    for peak, expected in ([0, 'left'], [4, 'right']):
+        ax.clear()
+        ax.set_xlim(0, 6)
+        ax.set_ylim(0, 6)
+        values = [1.0] * 5
+        values[peak] = 5.0
+        _label_lines(ax, pd.DataFrame({'a': values, 'b': [1.0] * 5}, index=[1, 2, 3, 4, 5]), ['a', 'b'],
+                     ['Peak', 'Flat'], ['red', 'blue'])
+        assert (ax.texts[0].xy[0], ax.texts[0].get_ha()) == (peak + 1, expected)
+    plt.close('all')
+
+
+def test_swath_plot_count_ticks_are_whole_numbers_for_a_small_largest_count():
+    data = pd.DataFrame({'x': np.r_[np.zeros(10), np.ones(3)], 'y': 0., 'z': 0., 'a': np.arange(13.)})
+    ax = gs.swath_plot(data, 'a', orient='x', x='x', y='y', z='z', nbins=2)
+    twin = _swath_twin(ax)
+    ticks = twin.get_yticks()
+    ticks = ticks[(ticks >= twin.get_ylim()[0]) & (ticks <= twin.get_ylim()[1])]
+    np.testing.assert_allclose(ticks, np.round(ticks))
+    np.testing.assert_allclose(np.diff(ticks), np.diff(ticks)[0])
+    plt.close('all')
+
+
+def _swath_data():
+    return pd.DataFrame({'x': [0., 1., 2., 3.], 'y': [0., 0., 1., 1.], 'z': [0.] * 4,
+                         'a': [1., 3., 5., np.nan], 'b': [2., 2., 2., 2.]})
+
+
+def test_swath_plot_counts_as_points():
+    """count_style='points' draws one point per slice and variable, at the same counts as the bars."""
+    kwargs = dict(orient='x', x='x', y='y', z='z', nbins=2)
+    bars = _swath_twin(gs.swath_plot(_swath_data(), ['a', 'b'], **kwargs))
+    bar_heights = sorted(p.get_height() for p in bars.patches)
+    plt.close('all')
+    ax = gs.swath_plot(_swath_data(), ['a', 'b'], count_style='points', ms=9, **kwargs)
+    twin = _swath_twin(ax)
+    assert len(twin.patches) == 0 and len(twin.get_lines()) == 2
+    assert sorted(np.concatenate([line.get_ydata() for line in twin.get_lines()])) == bar_heights
+    assert all(line.get_markersize() == 9 and line.get_linestyle() == 'None' for line in twin.get_lines())
+    assert twin.get_ylabel() == 'Data Count (Points)'
+    with pytest.raises(ValueError, match="count_style"):
+        gs.swath_plot(_swath_data(), 'a', x='x', y='y', z='z', count_style='dots')
+    plt.close('all')
+
+
+def test_swath_plot_axes_options():
+    """Ticks, font size, limits and background reach both the line axis and the count axis."""
+    ax = gs.swath_plot(_swath_data(), ['a', 'b'], orient='x', x='x', y='y', z='z', nbins=2,
+                       ticks=6, fontsize={'label': 17, 'tick': 8}, xlim=(-1, 4), ylim=(0, 9),
+                       background='lightgrey')
+    twin = _swath_twin(ax)
+    ax.figure.canvas.draw()
+    assert ax.yaxis.get_major_ticks()[0].tick1line.get_markersize() == 6
+    assert twin.yaxis.get_major_ticks()[0].tick2line.get_markersize() == 6  # the count axis is on the right
+    for a in (ax, twin):
+        assert a.yaxis.label.get_fontsize() == 17
+        assert a.get_yticklabels()[0].get_fontsize() == 8
+    assert ax.get_xlim() == (-1, 4) and ax.get_ylim() == (0, 9)
+    assert twin.patch.get_visible() and twin.get_facecolor()[:3] == (0.8274509803921568,) * 3
+    plt.close('all')
+
+
+def _two_swath_sets():
+    first = pd.DataFrame({'x': [0., 1., 2., 3.], 'y': 0., 'z': 0., 'v': [1., 3., 5., 7.]})
+    second = pd.DataFrame({'x': [2., 3., 4., 5., 6.], 'y': 0., 'z': 0., 'v': [10., 10., 20., 20., 30.]})
+    return first, second
+
+
+def test_swath_plot_several_data_sets_share_the_slices():
+    """Each data set is a line; the slices span the coordinates of all of them; counts are for each data set."""
+    plt.close('all')
+    first, second = _two_swath_sets()
+    ax = gs.swath_plot([first, second], 'v', x='x', y='y', z='z', width=2, labels=['Data', 'Estimate'])
+    lines = {line.get_label(): (line.get_xdata(), line.get_ydata()) for line in ax.get_lines()}
+    # slices 0-2, 2-4 and 4-6, closed on the right: the first set has no value in the last one
+    np.testing.assert_allclose(lines['Data'][0], [1., 3.])
+    np.testing.assert_allclose(lines['Data'][1], [3., 7.])
+    np.testing.assert_allclose(lines['Estimate'][0], [1., 3., 5.])
+    np.testing.assert_allclose(lines['Estimate'][1], [10., 15., 25.])
+    twin = _swath_twin(ax)
+    assert sorted({p.get_height() for p in twin.patches} - {0}) == [1.0, 2.0, 3.0]  # 0: no value in the last slice
+    plt.close('all')
+    ax = gs.swath_plot([first, second], 'v', x='x', y='y', z='z', nbins=2)
+    assert [l.get_label() for l in ax.get_lines()] == ['Data 1', 'Data 2']  # same name in both, so numbered
+    plt.close('all')
+    ax = gs.swath_plot([first, second.rename(columns={'v': 'w'})], ['v', 'w'], x='x', y='y', z='z', nbins=2)
+    assert [l.get_label() for l in ax.get_lines()] == ['v', 'w']  # different names are the labels
+    plt.close('all')
+
+
+def test_swath_plot_several_data_sets_errors_leave_no_figure():
+    plt.close('all')
+    first, second = _two_swath_sets()
+    args = dict(x='x', y='y', z='z')
+    with pytest.raises(ValueError, match='one name for each of the 2 data sets'):
+        gs.swath_plot([first, second], ['v', 'v', 'v'], **args)
+    with pytest.raises(ValueError, match="'w' is not a column"):
+        gs.swath_plot([first, second], ['v', 'w'], **args)
+    with pytest.raises(ValueError, match='list of data sets is empty'):
+        gs.swath_plot([], 'v', **args)
+    with pytest.raises(ValueError, match='gs.DataFile or a pd.DataFrame'):
+        gs.swath_plot([first, 3], 'v', **args)
+    assert len(plt.get_fignums()) == 0
+
+
+def test_swath_plot_count_label():
+    plt.close('all')
+    first, _ = _two_swath_sets()
+    ax = gs.swath_plot(first, 'v', x='x', y='y', z='z', nbins=2, count_label='Number of samples', ylabel='Grade')
+    assert _swath_twin(ax).get_ylabel() == 'Number of samples' and ax.get_ylabel() == 'Grade'
+    plt.close('all')
+
+def test_cross_plot_stats_and_nan():
+    x = np.array([0., 1., 2., 3., np.nan])
+    y = np.array([0., 2., 4., 6., 9.])
+    ax = gs.cross_plot(x, y, nbins=3)
+    # the pair with the NaN is left out; n, rho and rho_s are on the plot, with the precision of the other plots
+    assert [t.get_text() for t in ax.texts] == ['$n = $4\n$\\rho = $1.00\n$\\rho_s = $1.00']
+    assert [t.get_text() for t in ax.histx.texts] == ['$m$ = 1.50\n$\\sigma$ = 1.12']
+    assert [t.get_text() for t in ax.histy.texts] == ['$m$ = 3.00\n$\\sigma$ = 2.24']
+    assert len(ax.collections[0].get_offsets()) == 4
+    plt.close('all')
+
+
+
+def test_stat_number_uses_the_digits_asked_for_and_never_writes_minus_zero():
+    from pygeostat.plotting.utils import _stat_number
+    assert _stat_number(-0.004, sigfigs=2) == '0.00'  # not -0.00
+    assert _stat_number(-0.006, sigfigs=2) == '-0.01' and _stat_number(0.006, sigfigs=2) == '0.01'
+    assert _stat_number(1.23456, sigfigs=4, roundstats=True) == '1.2346'  # that many decimals
+    assert _stat_number(1234.56, sigfigs=2, roundstats=False) == '1.2e+03'  # that many significant figures
+    assert _stat_number(0.0123456, sigfigs=3, roundstats=False) == '0.0123'
+
+
+def test_square_axes_makes_the_plot_square_and_smaller_when_there_is_a_colour_bar():
+    from pygeostat.plotting.utils import _square_axes
+    sides = []
+    for bar in (False, True):
+        fig, ax = plt.subplots(figsize=(6, 4))
+        _square_axes(ax, colorbar=bar)
+        box = ax.get_position()
+        assert abs(box.width * 6 - box.height * 4) < 1e-9
+        sides.append(box.width * 6)
+        plt.close(fig)
+    np.testing.assert_allclose(sides, (0.50 * 4, 0.42 * 4))  # a fraction of the shorter side of the figure
+
+
+def test_marginal_hists_are_outside_the_plot_and_write_their_statistics_with_the_digits_asked_for():
+    from pygeostat.plotting.utils import _marginal_hists, _square_axes
+    rng = np.random.default_rng(1)
+    x, y = rng.lognormal(0, 0.5, 50), rng.normal(2, 3, 50)
+    fig, ax = plt.subplots(figsize=(5, 5))
+    _square_axes(ax)
+    ax.scatter(x, y)
+    histx, histy = _marginal_hists(ax, [(x, '0.9', None)], [(y, '0.9', None)], np.geomspace(x.min(), x.max(), 11),
+                                   np.linspace(y.min(), y.max(), 11), stats=['mean', 'std', 'var'], logx=True, sigfigs=3)
+    fig.canvas.draw()
+    assert sum(p_.get_height() for p_ in histx.patches) == 50 and sum(p_.get_width() for p_ in histy.patches) == 50
+    lx = np.log(x)  # on a log axis the statistics are those of the logarithm
+    assert histx.texts[0].get_text() == '$m_{\\ln}$ = %.3f\n$\\sigma_{\\ln}$ = %.3f\n$\\sigma_{\\ln}^2$ = %.3f' % (
+        lx.mean(), lx.std(), lx.var())
+    assert histy.texts[0].get_text() == '$m$ = %.3f\n$\\sigma$ = %.3f\n$\\sigma^2$ = %.3f' % (y.mean(), y.std(), y.var())
+    plot, below, right = (_inches(ax, a.get_window_extent()) for a in (ax, histx, histy))
+    assert below.y1 < plot.y0 and right.x0 > plot.x1  # drawn outside the plot, no room is reserved
+    plt.close('all')
+
+
+def test_cross_plot_histograms_are_below_and_to_the_right_of_the_plot_and_hang_away_from_it():
+    d = gs.ExampleData('3d_estimate').data
+    ax = _drawn(gs.cross_plot(d['Estimate'], d['True']))
+    plot, below, right = (_inches(ax, a.get_window_extent()) for a in (ax, ax.histx, ax.histy))
+    assert below.y1 < plot.y0 and abs(below.x0 - plot.x0) < 1e-6 and abs(below.x1 - plot.x1) < 1e-6
+    assert right.x0 > plot.x1 and abs(right.y0 - plot.y0) < 1e-6 and abs(right.y1 - plot.y1) < 1e-6
+    assert ax.histx.yaxis_inverted() and not ax.histy.xaxis_inverted()  # the bars start at the line next to the plot
+    # room between the plot and the histogram below for the tick labels and the name of the axis
+    xlabel = _inches(ax, ax.xaxis.label.get_window_extent())
+    assert xlabel.y0 > below.y1
+    # the plot keeps its tick labels and its axis names, the histograms have none
+    assert (ax.get_xlabel(), ax.get_ylabel()) == ('Estimate', 'True')
+    assert not ax.histx.xaxis.get_visible() or not any(t.get_visible() for t in ax.histx.xaxis.get_ticklabels())
+    assert len(ax.histx.get_yticks()) == 0 and len(ax.histy.get_xticks()) == 0
+    plt.close('all')
+
+
+def test_cross_plot_is_square_and_the_colour_bar_is_next_to_the_plot():
+    d = gs.ExampleData('3d_estimate').data
+    for cbar in (False, True):
+        ax = _drawn(gs.cross_plot(d['Estimate'], d['True'], mc='kde', cbar=cbar, figsize=(6, 6)))
+        plot = _inches(ax, ax.get_window_extent())
+        assert abs(plot.width - plot.height) < 1e-6
+    bar = [a for a in ax.child_axes if a.get_title(loc='left')][0]
+    box = _inches(ax, bar.get_window_extent())
+    assert box.x0 - plot.x1 < 0.2  # next to the plot, not far to the right
+    right = _inches(ax, ax.histy.get_window_extent())
+    assert right.x0 > box.x1  # and before the histogram of y
+    assert bar.get_title(loc='left') == 'Density'
+    plt.close('all')
+
+
+def test_cross_plot_follows_the_style_and_the_parameters():
+    """The figure size comes from the plot style, and the colours and point size from gs.Parameters."""
+    x = np.arange(10.)
+    ax = gs.cross_plot(x, x ** 2, custom_style={'figure.figsize': (4, 3)})
+    assert tuple(ax.figure.get_size_inches()) == (4, 3)
+    saved = {k: gs.Parameters[k] for k in ('plotting.cross_plot.c', 'plotting.cross_plot.s',
+                                          'plotting.cross_plot.histcolor')}
+    try:
+        gs.Parameters['plotting.cross_plot.c'] = 'r'
+        gs.Parameters['plotting.cross_plot.s'] = 30
+        gs.Parameters['plotting.cross_plot.histcolor'] = 'b'
+        ax = gs.cross_plot(x, x ** 2)
+        points = ax.collections[0]
+        assert tuple(points.get_facecolor()[0][:3]) == (1.0, 0.0, 0.0) and points.get_sizes()[0] == 30
+        assert tuple(ax.histx.patches[0].get_facecolor()[:3]) == (0.0, 0.0, 1.0)
+    finally:
+        for k, v in saved.items():
+            gs.Parameters[k] = v
+    plt.close('all')
+
+
+def test_cross_plot_draws_on_the_axis_it_is_given():
+    """With ax, nothing new is made: the axis is returned with its histograms inside the same figure."""
+    fig, axes = plt.subplots(1, 2)
+    x = np.arange(10.)
+    ax = gs.cross_plot(x, x ** 2, ax=axes[0])
+    assert ax is axes[0] and ax.histx.figure is fig and ax.histy.figure is fig
+    assert plt.get_fignums() == [fig.number]
+    plt.close('all')
+
+def test_cross_plot_errors():
+    with pytest.raises(ValueError):
+        gs.cross_plot([1., 2., 3.], [1., 2.])
+    with pytest.raises(ValueError):
+        gs.cross_plot([1., np.nan], [np.nan, 2.])
+    plt.close('all')
+
+
+def test_cross_plot_rejects_several_columns():
+    df = pd.DataFrame({'a': [1., 2., 3.], 'b': [2., 1., 3.]})
+    with pytest.raises(ValueError, match='one variable'):
+        gs.cross_plot(df[['a', 'b']], [1., 2., 3., 4., 5., 6.])
+    plt.close('all')
+
+
+def test_cross_plot_colours_the_points_by_density_by_default():
+    rng = np.random.default_rng(0)
+    x = rng.normal(size=60)
+    y = x + rng.normal(size=60)
+    ax = gs.cross_plot(x, y)
+    points = ax.collections[0]
+    from scipy.stats import gaussian_kde
+    density = gaussian_kde(np.vstack([x, y])).evaluate(np.vstack([x, y]))
+    np.testing.assert_allclose(np.sort(points.get_array()), np.sort(density))
+    # the densest points are drawn last, so they are on top
+    assert points.get_array()[-1] == density.max()
+    # all the points on a line: no density, one colour, no error
+    ax = gs.cross_plot(x, 2 * x)
+    assert ax.collections[0].get_array() is None
+    plt.close('all')
+
+
+def test_cross_plot_45_degree_limits_leave_a_margin_so_that_the_extreme_points_are_not_cut():
+    """Limits that are the range of the data would put the lowest and highest points on the edge of the plot, where half of
+    their marker is clipped. Limits that the user gives are kept as they are."""
+    rng = np.random.default_rng(4)
+    x, y = rng.normal(size=50), rng.normal(size=50)
+    ax = gs.cross_plot(x, y, line45=True)
+    low, high = min(x.min(), y.min()), max(x.max(), y.max())
+    np.testing.assert_allclose(ax.get_xlim(), (low - 0.03 * (high - low), high + 0.03 * (high - low)))
+    assert ax.get_ylim() == ax.get_xlim()
+    assert ax.get_xlim()[0] < low and ax.get_xlim()[1] > high
+    np.testing.assert_allclose(ax.lines[0].get_xdata(), ax.get_xlim())  # the 45 degree line still runs from corner to corner
+    np.testing.assert_allclose(ax.lines[0].get_ydata(), ax.get_xlim())
+    # on log axes the margin is a factor
+    ax = gs.cross_plot(np.exp(x), np.exp(y), line45=True, logx=True, logy=True)
+    np.testing.assert_allclose(ax.get_xlim(), (np.exp(low - 0.03 * (high - low)), np.exp(high + 0.03 * (high - low))))
+    # limits given by the user are not widened
+    ax = gs.cross_plot(x, y, line45=True, lim=(-3, 3))
+    assert ax.get_xlim() == ax.get_ylim() == (-3, 3)
+    ax = gs.cross_plot(x, y, line45=True, xlim=(-4, 4))
+    assert ax.get_xlim() == (-4, 4) and ax.get_ylim()[0] < low
+    plt.close('all')
+
+
+def test_cross_plot_colours_the_points_by_values_with_a_colour_bar():
+    x = np.arange(6.)
+    y = np.array([1., 3., 2., 5., 4., 6.])
+    third = pd.Series([10., 20., np.nan, 40., 50., 60.], name='Third')
+    ax = gs.cross_plot(x, y, mc=third, cmap='plasma', clim=(0, 100), cbar=True, nbins=3)
+    points = ax.collections[0]
+    np.testing.assert_allclose(points.get_array(), [10., 20., 40., 50., 60.])  # the pair with the NaN is left out
+    assert points.get_clim() == (0, 100) and points.get_cmap().name == 'plasma'
+
+    def bar_titles(a):
+        return [c.get_title(loc='left') for c in a.child_axes if c.get_title(loc='left')]
+    assert bar_titles(ax) == ['Third']
+    assert len(gs.cross_plot(x, y, mc=third).child_axes) == 2  # no colour bar by default: only the two histograms
+    assert bar_titles(gs.cross_plot(x, y, mc='kde', cbar=True)) == ['Density']
+    assert bar_titles(gs.cross_plot(x, y, mc='kde', cbar=True, cbar_label='Count')) == ['Count']
+    ax = gs.cross_plot(x, y, mc='red')
+    assert ax.collections[0].get_array() is None and tuple(ax.collections[0].get_facecolor()[0][:3]) == (1.0, 0.0, 0.0)
+    with pytest.raises(ValueError, match='one value for each'):
+        gs.cross_plot(x, y, mc=np.arange(3.))
+    plt.close('all')
+
+
+def test_cross_plot_label_size_sets_the_size_of_the_axis_names():
+    d = gs.ExampleData('3d_estimate').data
+    ax = gs.cross_plot(d['Estimate'], d['True'], label_size=20)
+    assert ax.xaxis.label.get_size() == 20 and ax.yaxis.label.get_size() == 20
+    plt.close('all')
+
+
+def test_cross_plot_statistics_are_written_in_the_corner_with_the_fewest_points_that_they_do_not_cover():
+    rng = np.random.default_rng(1)
+    x = np.append(rng.uniform(0, 1, 300), [0., 1.])
+    y = np.append(rng.uniform(0, 1, 300), [0., 1.])
+    for empty, where in (((x < 0.5) & (y > 0.6), (0.05, 0.95)), ((x > 0.5) & (y < 0.4), (0.95, 0.05))):
+        ax = _drawn(gs.cross_plot(x[~empty], y[~empty]))
+        label = [t for t in ax.texts if 'rho' in t.get_text()][0]
+        assert label.xy == where
+        # and the box holds no point
+        box = label.get_bbox_patch().get_window_extent()
+        points = ax.transData.transform(ax.collections[0].get_offsets())
+        assert not ((points[:, 0] > box.x0) & (points[:, 0] < box.x1) & (points[:, 1] > box.y0) & (points[:, 1] < box.y1)).any()
+    plt.close('all')
+
+
+def test_cross_plot_the_statistics_are_the_ones_of_the_values_and_use_the_precision_of_the_parameters():
+    rng = np.random.default_rng(5)
+    x = rng.normal(2, 1.5, 80)
+    y = 0.5 * x + rng.normal(0, 1, 80)
+    ax = gs.cross_plot(x, y, mc='C0')
+    rho_s = pd.Series(x).corr(pd.Series(y), method='spearman')
+    assert ax.texts[0].get_text() == '$n = $80\n$\\rho = $%.2f\n$\\rho_s = $%.2f' % (np.corrcoef(x, y)[0, 1], rho_s)
+    assert ax.histx.texts[0].get_text() == '$m$ = %.2f\n$\\sigma$ = %.2f' % (x.mean(), x.std())
+    assert ax.histy.texts[0].get_text() == '$m$ = %.2f\n$\\sigma$ = %.2f' % (y.mean(), y.std())
+    old = gs.Parameters['plotting.sigfigs']
+    try:
+        gs.Parameters['plotting.sigfigs'] = 3
+        ax = gs.cross_plot(x, y, mc='C0')
+        assert '$\\rho = $%.3f' % np.corrcoef(x, y)[0, 1] in ax.texts[0].get_text()
+        assert '$m$ = %.3f' % x.mean() in ax.histx.texts[0].get_text()
+    finally:
+        gs.Parameters['plotting.sigfigs'] = old
+    # the covariance is not one of the statistics
+    with pytest.raises(ValueError, match="'cov' is not a valid stat_blk"):
+        gs.cross_plot(x, y, mc='C0', stat_blk=['cov'])
+    plt.close('all')
+
+
+def test_cross_plot_log_axes_write_the_statistics_of_the_logarithms_that_are_plotted():
+    rng = np.random.default_rng(7)
+    x = rng.lognormal(0.5, 0.8, 120)
+    y = x ** 0.7 * rng.lognormal(0, 0.5, 120)
+    ax = gs.cross_plot(x, y, mc='C0', logx=True, logy=True)
+    corner = ax.texts[0].get_text()
+    assert '$\\rho_{\\ln} = $%.2f' % np.corrcoef(np.log(x), np.log(y))[0, 1] in corner  # labelled as that of the logarithms
+    assert '$\\rho_{\\ln} = $%.2f' % np.corrcoef(x, y)[0, 1] not in corner  # not that of the raw values
+    assert '\\rho_{\\ln}' not in gs.cross_plot(x, y, mc='C0').texts[0].get_text()  # the plain label without a log axis
+    assert ax.histx.texts[0].get_text() == '$m_{\\ln}$ = %.2f\n$\\sigma_{\\ln}$ = %.2f' % (np.log(x).mean(), np.log(x).std())
+    assert ax.histy.texts[0].get_text() == '$m_{\\ln}$ = %.2f\n$\\sigma_{\\ln}$ = %.2f' % (np.log(y).mean(), np.log(y).std())
+    # only the axis that is a log scale is changed
+    ax = gs.cross_plot(x, y, mc='C0', logx=True)
+    assert '$\\rho_{\\ln} = $%.2f' % np.corrcoef(np.log(x), y)[0, 1] in ax.texts[0].get_text()
+    assert ax.histx.texts[0].get_text().count('ln') == 2 and ax.histy.texts[0].get_text().count('ln') == 0
+    plt.close('all')
+
+
+def test_cross_plot_leaves_the_histogram_of_values_that_both_data_sets_share_drawn_once():
+    x, y, x2, _ = _two_sets()
+    ax = gs.cross_plot(x, y, x2=x2, y2=y, nbins=5, mc2='r')  # the same y for both
+    assert len(ax.histy.patches) == 5 and len(ax.histy.texts) == 1  # one set of bars, one block of statistics
+    assert ax.histy.texts[0].get_color() == 'k' or ax.histy.texts[0].get_color() is not None
+    assert len(ax.histx.texts) == 2 and len(ax.histx.patches) == 2  # x differs: an outline for each set
+    ax = gs.cross_plot(x, y, x2=x2, y2=y + 1, nbins=5)
+    assert len(ax.histy.texts) == 2
+    plt.close('all')
+
+
+def test_cross_plot_leaves_the_histogram_of_x_values_that_both_data_sets_share_drawn_once():
+    x, y, _, y2 = _two_sets()
+    ax = gs.cross_plot(x, y, x2=x, y2=y2, nbins=5)  # the same x for both
+    assert len(ax.histx.patches) == 5 and len(ax.histx.texts) == 1  # one set of bars, one block of statistics
+    assert len(ax.histy.texts) == 2 and len(ax.histy.patches) == 2
+    plt.close('all')
+
+
+def _two_sets_example():
+    d = gs.ExampleData('3d_estimate').data
+    rng = np.random.default_rng(3)
+    return d['Estimate'], d['True'], d['Estimate'] + rng.normal(0, 0.15, len(d))
+
+
+def test_cross_plot_45_degree_line_and_log_colours():
+    x = np.array([0., 1., 2., 3., 4.])
+    y = np.array([0., 3., 1., 4., 8.])
+    ax = gs.cross_plot(x, y, line45=True, mc='red')
+    np.testing.assert_allclose(ax.get_xlim(), (-0.24, 8.24))  # the same limits on both axes: the data range and a margin
+    assert ax.get_xlim() == ax.get_ylim()
+    line = ax.lines[0]
+    np.testing.assert_allclose(line.get_xdata(), line.get_ydata())
+    assert not gs.cross_plot(x, y, mc='red').lines  # no line by default
+    assert gs.cross_plot(x, y, line45=True, lim=(-1, 9)).get_xlim() == (-1, 9)  # lim is kept
+    # values that are not above zero get the lowest color on a log scale
+    third = pd.Series([0., 1., 10., 100., 1000.])
+    points = gs.cross_plot(x, y, mc=third, log_color=True).collections[0]
+    assert type(points.norm).__name__ == 'LogNorm' and (points.norm.vmin, points.norm.vmax) == (1., 1000.)
+    np.testing.assert_allclose(points.to_rgba(0.)[:3], points.to_rgba(1.)[:3])
+    with pytest.raises(ValueError, match='above zero'):
+        gs.cross_plot(x, y, mc=pd.Series(np.zeros(5)), log_color=True)
+    plt.close('all')
+
+
+def _two_sets():
+    rng = np.random.RandomState(3)
+    x = rng.lognormal(0, 0.5, 60)
+    return x, 2 * x + rng.normal(0, 0.2, 60) + 3, x[::-1] * 1.5, rng.lognormal(1, 0.3, 60)
+
+
+def test_cross_plot_two_data_sets():
+    """A second data set gets its own colour, a legend entry, a block of statistics, and histograms that show both."""
+    x, y, x2, y2 = _two_sets()
+    ax = gs.cross_plot(x, y, x2=x2, y2=y2, mc2='r', label='Data', label2='Estimate', nbins=5)
+    assert len(ax.collections) == 2
+    assert tuple(ax.collections[1].get_facecolor()[0][:3]) == (1.0, 0.0, 0.0)
+    assert [t.get_text() for t in ax.get_legend().get_texts()] == ['Data', 'Estimate']
+    blocks = [(t.get_text(), t.get_color()) for t in ax.texts]
+    assert blocks == [('$n = $60\n$\\rho = $%.2f\n$\\rho_s = $%.2f' % (np.corrcoef(a, b)[0, 1],
+                                                                    pd.Series(a).corr(pd.Series(b), method='spearman')), c)
+                      for (a, b), c in (((x, y), 'C0'), ((x2, y2), 'r'))]
+    assert [t.get_text() for t in ax.histx.texts] == [
+        '$m$ = %.2f\n$\\sigma$ = %.2f' % (v.mean(), v.std()) for v in (x, x2)]
+    assert [t.get_color() for t in ax.histx.texts] == ['C0', 'r']
+    # both sets use the same bins, so the bars of the two sets line up
+    outlines = [p for p in ax.histx.patches if p.get_fill() is False] or ax.histx.patches[1::2]
+    np.testing.assert_allclose(outlines[0].get_xy()[:, 0], outlines[1].get_xy()[:, 0])
+    plt.close('all')
+
+
+def test_cross_plot_two_data_sets_keep_both_histograms_visible():
+    """Each set is only an outline in its colour, so there is no fill that blends with the other set."""
+    x, y, x2, y2 = _two_sets()
+    ax = gs.cross_plot(x, y, x2=x2, y2=y2 + 1)  # different values on both axes: two histograms on each
+    for hist in (ax.histx, ax.histy):
+        assert len(hist.patches) == 2 and not any(p.get_fill() for p in hist.patches)
+        assert [matplotlib.colors.to_hex(p.get_edgecolor()) for p in hist.patches] == [
+            matplotlib.colors.to_hex('C0'), matplotlib.colors.to_hex('C1')]
+        assert all(p.get_linewidth() >= 1 for p in hist.patches)
+        assert [t.get_color() for t in hist.texts] == ['C0', 'C1']  # and a block of statistics in each colour
+    plt.close('all')
+
+
+def test_cross_plot_legend_is_in_an_empty_corner_apart_from_the_statistics_and_is_as_large_as_the_tick_labels():
+    est, true, est2 = _two_sets_example()
+    ax = _drawn(gs.cross_plot(est, true, x2=est2, y2=true, line45=True, label='Estimate A', label2='Estimate B', figsize=(6, 6)))
+    legend = ax.get_legend()
+    box = legend.get_window_extent()
+    both = np.vstack([ax.collections[0].get_offsets(), ax.collections[1].get_offsets()])
+    points = ax.transData.transform(both)
+    assert not ((points[:, 0] > box.x0) & (points[:, 0] < box.x1) & (points[:, 1] > box.y0) & (points[:, 1] < box.y1)).any()
+    # not over the 45 degree line either
+    line = np.linspace(*ax.get_xlim(), 200)
+    on_line = ax.transData.transform(np.column_stack([line, line]))
+    assert not ((on_line[:, 0] > box.x0) & (on_line[:, 0] < box.x1) & (on_line[:, 1] > box.y0) & (on_line[:, 1] < box.y1)).any()
+    # nor over the statistics
+    for text in ax.texts:
+        t = text.get_window_extent()
+        assert t.x1 < box.x0 or t.x0 > box.x1 or t.y1 < box.y0 or t.y0 > box.y1
+    assert legend.get_texts()[0].get_fontsize() == ax.xaxis.get_ticklabels()[0].get_size()
+    ax = gs.cross_plot(est, true, x2=est2, y2=true, legend_kws=dict(fontsize=20, loc='center'))
+    assert ax.get_legend().get_texts()[0].get_fontsize() == 20
+    plt.close('all')
+
+
+def test_cross_plot_legend_covers_no_point_and_not_the_45_degree_line_with_log_axes_either():
+    est, true, est2 = _two_sets_example()
+    rng = np.random.default_rng(3)
+    for _ in range(2):
+        rng.normal(0, 0.15, len(est))  # the same draws as in the pictures for Gamze, where this case went wrong
+    rng.normal(0, 0.25, len(true))
+    est2, true2 = est + rng.normal(0, 0.15, len(est)), true + rng.normal(0, 0.25, len(true))
+    ax = _drawn(gs.cross_plot(np.exp(est), np.exp(true), x2=np.exp(est2), y2=np.exp(true2),
+                              logx=True, logy=True, line45=True, label='Estimate A', label2='Estimate B', figsize=(6, 6)))
+    legend = ax.get_legend()
+    renderer = ax.figure.canvas.get_renderer()
+    box = legend.get_window_extent(renderer)
+    right = max(t.get_window_extent(renderer).x1 for t in legend.get_texts())
+    both = ax.transData.transform(np.vstack([c.get_offsets() for c in ax.collections]))
+    assert not ((both[:, 0] > box.x0) & (both[:, 0] < right) & (both[:, 1] > box.y0) & (both[:, 1] < box.y1)).any()
+    along = np.geomspace(*ax.get_xlim(), 300)
+    line = ax.transData.transform(np.column_stack([along, along]))
+    assert not ((line[:, 0] > box.x0) & (line[:, 0] < right) & (line[:, 1] > box.y0) & (line[:, 1] < box.y1)).any()
+    plt.close('all')
+
+
+def test_cross_plot_legend_goes_to_a_corner_that_is_empty_when_the_other_corners_are_not():
+    rng = np.random.default_rng(12)
+    # points crowd the upper left and the lower right corners: the legend and the statistics need the other two
+    ux = np.append(rng.uniform(0.0, 0.2, 80), rng.uniform(0.8, 1.0, 80))
+    uy = np.append(rng.uniform(0.8, 1.0, 80), rng.uniform(0.0, 0.2, 80))
+    ax = _drawn(gs.cross_plot(ux, uy, x2=ux + 0.01, y2=uy - 0.01, lim=(0, 1), label='Estimate A', label2='Estimate B',
+                              figsize=(6, 6)))
+    legend = ax.get_legend()
+    renderer = ax.figure.canvas.get_renderer()
+    box = legend.get_window_extent(renderer)
+    right = max(t.get_window_extent(renderer).x1 for t in legend.get_texts())
+    points = ax.transData.transform(np.vstack([c.get_offsets() for c in ax.collections]))
+    assert not ((points[:, 0] > box.x0) & (points[:, 0] < right) & (points[:, 1] > box.y0) & (points[:, 1] < box.y1)).any()
+    assert legend._loc in (3, 1)  # lower left or upper right
+    plt.close('all')
+
+
+def test_cross_plot_statistics_keep_off_the_45_degree_line():
+    rng = np.random.default_rng(13)
+    x = np.append(rng.uniform(0.0, 0.2, 80), [0.4, 0.5, 0.6])
+    y = np.append(rng.uniform(0.8, 1.0, 80), [0.5, 0.45, 0.55])  # the upper left is crowded
+    ax = gs.cross_plot(x, y, lim=(0, 1), line45=True)
+    # the upper right and lower left corners are empty but the line goes through them: the lower right is used
+    assert ax.texts[0].xy == (0.95, 0.05)
+    assert gs.cross_plot(x, y, lim=(0, 1)).texts[0].xy in ((0.95, 0.95), (0.05, 0.05), (0.95, 0.05))
+    plt.close('all')
+
+
+def test_cross_plot_two_data_sets_errors():
+    plt.close('all')
+    x, y, x2, y2 = _two_sets()
+    with pytest.raises(ValueError, match='together'):
+        gs.cross_plot(x, y, x2=x2)
+    with pytest.raises(ValueError, match='same length'):
+        gs.cross_plot(x, y, x2=x2, y2=y2[:5])
+    with pytest.raises(ValueError, match='single colour'):
+        gs.cross_plot(x, y, x2=x2, y2=y2, mc='kde')
+    with pytest.raises(ValueError, match='second data set'):
+        gs.cross_plot(x, y, x2=[1., np.nan], y2=[np.nan, 2.])
+    assert len(plt.get_fignums()) == 0  # nothing is left open by the errors
+    plt.close('all')
+
+
+def test_cross_plot_log_axes_and_log_counts():
+    """logx/logy put the points and the histograms on a log scale with bins equal in log; log_counts is the counts."""
+    plt.close('all')
+    x, y, _, _ = _two_sets()
+    ax = gs.cross_plot(x, y, logx=True, logy=True, nbins=4, mc='C0')
+    assert (ax.get_xscale(), ax.get_yscale()) == ('log', 'log')
+    assert (ax.histx.get_xscale(), ax.histy.get_yscale()) == ('log', 'log')  # shared with the points
+    assert ax.histx.get_yscale() == 'linear'
+    edges = np.array([p.get_x() for p in ax.histx.patches] + [ax.histx.patches[-1].get_x() + ax.histx.patches[-1].get_width()])
+    np.testing.assert_allclose(np.diff(np.log(edges)), np.diff(np.log(edges))[0])
+    plt.close('all')
+    ax = gs.cross_plot(x, y, log_counts=True, mc='C0')
+    assert (ax.histx.get_yscale(), ax.histy.get_xscale()) == ('log', 'log')
+    assert (ax.get_xscale(), ax.get_yscale()) == ('linear', 'linear')
+    plt.close('all')
+    with pytest.raises(ValueError, match='above zero'):
+        gs.cross_plot(x - 5, y, logx=True)
+    with pytest.raises(ValueError, match='lower limit'):
+        gs.cross_plot(x, y, logx=True, xlim=(0, 5))
+    assert len(plt.get_fignums()) == 0
+    plt.close('all')
+
+
+def test_cross_plot_limits_per_axis_ticks_fontsize_background():
+    """xlim and ylim replace lim for one axis and set the histogram bins; the options reach the plot."""
+    x, y, _, _ = _two_sets()
+    ax = gs.cross_plot(x, y, lim=(0, 20), xlim=(0, 10), nbins=5, mc='C0', ticks=6, fontsize={'label': 13},
+                       background='lightgrey')
+    assert ax.get_xlim() == (0, 10) and ax.get_ylim() == (0, 20)
+    assert ax.histx.patches[0].get_x() == 0 and ax.histy.patches[0].get_y() == 0
+    ax.figure.canvas.draw()
+    assert ax.xaxis.get_major_ticks()[0].tick1line.get_markersize() == 6
+    assert ax.yaxis.get_major_ticks()[0].tick1line.get_markersize() == 6
+    assert ax.xaxis.label.get_fontsize() == 13 and ax.yaxis.label.get_fontsize() == 13
+    assert tuple(ax.get_facecolor()[:3]) == (0.8274509803921568,) * 3
+    with pytest.raises(ValueError, match='ylim must be'):
+        gs.cross_plot(x, y, ylim=(1, 2, 3))
+    plt.close('all')
+
+
+def test_cross_plot_two_data_sets_stack_their_statistics_with_the_first_on_top():
+    plt.close('all')
+    x, y, x2, y2 = _two_sets()
+    ax = _drawn(gs.cross_plot(x, y, x2=x2, y2=y2))
+    assert [t.get_color() for t in ax.texts] == ['C0', 'C1']
+    first, second = (_inches(ax, t.get_window_extent()) for t in ax.texts)
+    assert first.y0 > second.y1 or second.y0 > first.y1  # one block over the other, not overlapping
+    assert (first.y0 > second.y0) == (ax.texts[0].xy == ax.texts[1].xy and ax.texts[0].xyann[1] != 0 or True)
+    top, bottom = sorted([first, second], key=lambda b: -b.y0)
+    assert top is first  # the first data set is the one on top
+    first, second = (_inches(ax, t.get_window_extent()) for t in ax.histx.texts)
+    assert first.y0 > second.y1  # also beside the histogram
+    assert {c.get_alpha() for c in ax.collections} == {0.6}
+    plt.close('all')
+
+
+@pytest.mark.parametrize('kw', [dict(xlim=(5, 0)), dict(ylim=(3, 3)), dict(lim=(5, 0))])
+def test_cross_plot_refuses_limits_that_do_not_increase(kw):
+    """Reversed limits give a clear error, and no figure is left open."""
+    plt.close('all')
+    x, y, _, _ = _two_sets()
+    with pytest.raises(ValueError, match='must be increasing'):
+        gs.cross_plot(x, y, mc='C0', **kw)
+    assert len(plt.get_fignums()) == 0
+
+
+def _drawn(ax):
+    ax.figure.canvas.draw()
+    return ax
+
+
+def _inches(ax, box):
+    """The bounding box of an artist, in inches from the lower left corner of the figure."""
+    return box.transformed(ax.figure.dpi_scale_trans.inverted())
+
+
+def test_cross_plot_stat_fontsize_is_separate_from_fontsize():
+    """stat_fontsize sizes the statistics; fontsize does not change them."""
+    plt.close('all')
+    x, y, _, _ = _two_sets()
+    ax = gs.cross_plot(x, y, mc='C0', stat_fontsize=17, fontsize=9)
+    assert ax.texts[0].get_fontsize() == 17
+    assert [t.get_fontsize() for t in ax.histx.texts + ax.histy.texts] == [17, 17]
+    assert ax.xaxis.label.get_fontsize() == 9
+    plt.close('all')
+    with pytest.raises(ValueError, match='stat_fontsize'):
+        gs.cross_plot(x, y, mc='C0', stat_fontsize=-1)
+    assert len(plt.get_fignums()) == 0
+
+
+def test_cross_plot_stat_blk_chooses_the_statistics():
+    """all writes every statistic, minimal only the correlation, a list the ones named, none nothing."""
+    plt.close('all')
+    x, y, x2, y2 = _two_sets()
+
+    def written(**kw):
+        ax = gs.cross_plot(x, y, mc='C0', **kw)
+        return [t.get_text() for t in ax.texts], [t.get_text() for t in ax.histx.texts + ax.histy.texts]
+    rho = '$\\rho = $%.2f' % np.corrcoef(x, y)[0, 1]
+    rho_s = '$\\rho_s = $%.2f' % pd.Series(x).corr(pd.Series(y), method='spearman')
+    assert written() == (['$n = $60\n%s\n%s' % (rho, rho_s)],
+                         ['$m$ = %.2f\n$\\sigma$ = %.2f' % (x.mean(), x.std()),
+                          '$m$ = %.2f\n$\\sigma$ = %.2f' % (y.mean(), y.std())])
+    assert written(stat_blk=['ndat']) == (['$n = $60'], [])  # the number of pairs is on the plot, once
+    assert written(stat_blk='minimal') == ([rho], [])
+    assert written(stat_blk=['mean']) == ([], ['$m$ = %.2f' % x.mean(), '$m$ = %.2f' % y.mean()])
+    assert written(stat_blk=['var']) == ([], ['$\\sigma^2$ = %.2f' % x.var(ddof=0), '$\\sigma^2$ = %.2f' % y.var(ddof=0)])
+    assert written(stat_blk='none') == ([], []) and written(stat_blk=False) == ([], [])
+    plt.close('all')
+    ax = gs.cross_plot(x, y, x2=x2, y2=y2, stat_blk='minimal')
+    assert [t.get_text() for t in ax.texts] == [rho, '$\\rho = $%.2f' % np.corrcoef(x2, y2)[0, 1]]
+    assert len(ax.histx.texts) == 0
+    plt.close('all')
+    ax = gs.cross_plot(x, y, x2=x2, y2=y2, stat_blk=['mean'])
+    first, second = ax.histy.texts
+    # one line each, so the second sits one line (and 0.6 of a line) lower, and the two are centred on the histogram
+    assert first.xyann[1] - second.xyann[1] == pytest.approx(1.6 * second.get_fontsize())
+    assert first.xyann[1] + second.xyann[1] == pytest.approx(0)
+    plt.close('all')
+    with pytest.raises(ValueError, match="'median' is not a valid stat_blk"):
+        gs.cross_plot(x, y, mc='C0', stat_blk=['median'])
+    assert len(plt.get_fignums()) == 0
+
+def test_cross_plot_statistics_of_each_histogram_are_next_to_it_at_a_fixed_offset_from_its_axes():
+    """Beside the histogram of x (at its right end) and of y, 12 points from the axes, not over the longest bars."""
+    rng = np.random.default_rng(8)
+    x = rng.lognormal(0, 1.0, 200)
+    y = rng.lognormal(0, 0.3, 200) * 2  # skewed, with a long bar next to the axes edge
+    ax = _drawn(gs.cross_plot(x, y, mc='C0'))
+    for hist in (ax.histx, ax.histy):
+        text = hist.texts[0]
+        assert text.xy == (1, 0.5) and text.xyann[0] == 12 and text.get_ha() == 'left'
+    below, right = (_inches(ax, a.get_window_extent()) for a in (ax.histx, ax.histy))
+    for hist, box in ((ax.histx, below), (ax.histy, right)):
+        text = _inches(ax, hist.texts[0].get_window_extent())
+        assert text.x0 > box.x1 and box.y0 <= (text.y0 + text.y1) / 2 <= box.y1  # beside it, level with its middle
+    tallest = max(_inches(ax, p.get_window_extent()).x1 for p in ax.histy.patches)
+    assert _inches(ax, ax.histy.texts[0].get_window_extent()).x0 > tallest
+    plt.close('all')
+
+
+def test_cross_plot_number_of_pairs_is_written_once_for_each_data_set():
+    x, y, x2, y2 = _two_sets()
+    ax = gs.cross_plot(x, y, x2=x2, y2=y2 + 1)
+    assert [t.get_text().count('n = ') for t in ax.texts] == [1, 1]
+    assert not any('n' in t.get_text().replace('\\sigma', '').replace('ln', '') for t in ax.histx.texts + ax.histy.texts)
+    plt.close('all')
+
+
+def test_scatter_plot_without_hist_is_as_before():
+    p = gs.ExampleData('point3d_ind_mv')
+    x, y = p[p.variables[0]], p[p.variables[1]]
+    ax = gs.scatter_plot(x, y, nmax=300)
+    assert not hasattr(ax, 'histx') and ax.texts[0].get_linespacing() == 0.8
+    assert ax.get_xlim() == (np.min(x), np.max(x))  # no margin without the histograms
+    with pytest.raises(ValueError, match='invalid stat_blk'):
+        gs.scatter_plot(x, y, stat_blk=['covariance'])
+    plt.close('all')
+
+
+def test_scatter_plot_hist_draws_the_histograms_with_their_statistics():
+    p = gs.ExampleData('point3d_ind_mv')
+    x, y = p[p.variables[0]].to_numpy(), p[p.variables[1]].to_numpy()
+    ax = _drawn(gs.scatter_plot(x, y, hist=True, nmax=500, nbins=12, stat_blk=['count', 'pearson', 'spearmanr'],
+                                stat_xy=(0.95, 0.95), s=4))
+    assert len(ax.histx.patches) == 12 and len(ax.histy.patches) == 12
+    assert sum(p_.get_height() for p_ in ax.histx.patches) == len(x)  # all the data, not the nmax of the points
+    assert ax.histx.texts[0].get_text() == '$m$ = %.2f\n$\\sigma$ = %.2f' % (x.mean(), x.std())
+    assert ax.histy.texts[0].get_text() == '$m$ = %.2f\n$\\sigma$ = %.2f' % (y.mean(), y.std())
+    assert ax.texts[0].get_text().count('n = ') == 1  # the number of data is written once, on the plot
+    assert '$\\rho = $%s' % round(np.corrcoef(x, y)[0, 1], 2) in ax.texts[0].get_text()
+    assert 'c = ' not in ax.texts[0].get_text()
+    plot, below, right = (_inches(ax, a.get_window_extent()) for a in (ax, ax.histx, ax.histy))
+    assert abs(plot.width - plot.height) < 1e-6 and below.y1 < plot.y0 and right.x0 > plot.x1
+    assert ax.texts[0].get_linespacing() == 1.0
+    # a little room around the points, so that the 0.0 labels of the two axes do not touch
+    assert ax.get_xlim()[0] < np.min(x) and ax.get_ylim()[0] < np.min(y)
+    plt.close('all')
+
+
+def test_scatter_plot_hist_with_a_colour_bar_next_to_the_plot_and_statistics_in_log_space():
+    rng = np.random.default_rng(2)
+    x = rng.lognormal(0, 0.7, 150)
+    y = x ** 0.5 * rng.lognormal(0, 0.4, 150)
+    ax = _drawn(gs.scatter_plot(x, y, hist=True, cbar=True, c='kde', logx=True, logy=True))
+    bar = [a for a in ax.child_axes if a.get_title(loc='left')][0]
+    plot, box = (_inches(ax, a.get_window_extent()) for a in (ax, bar))
+    assert box.x0 - plot.x1 < 0.2
+    assert ax.histx.texts[0].get_text() == '$m_{\\ln}$ = %.2f\n$\\sigma_{\\ln}$ = %.2f' % (np.log(x).mean(), np.log(x).std())
+    assert '$\\rho_{\\ln} = $%s' % round(np.corrcoef(np.log(x), np.log(y))[0, 1], 2) in ax.texts[0].get_text()
+    plt.close('all')
+
+
+def test_scatter_plot_hist_stat_blk_chooses_the_statistics_next_to_the_histograms():
+    rng = np.random.default_rng(6)
+    x, y = rng.normal(0, 1, 60), rng.normal(0, 1, 60)
+    ax = gs.scatter_plot(x, y, hist=True, hist_stat_blk=['var'])
+    assert ax.histx.texts[0].get_text() == '$\\sigma^2$ = %.2f' % x.var()
+    assert len(gs.scatter_plot(x, y, hist=True, hist_stat_blk=[]).histx.texts) == 0
+    plt.close('all')
+    with pytest.raises(ValueError, match="hist_stat_blk must be from"):
+        gs.scatter_plot(x, y, hist=True, hist_stat_blk=['count'])
+    assert len(plt.get_fignums()) == 0
+
+
+def test_scatter_plot_hist_stat_blk_can_be_one_name():
+    rng = np.random.default_rng(6)
+    x, y = rng.normal(0, 1, 60), rng.normal(0, 1, 60)
+    assert gs.scatter_plot(x, y, hist=True, hist_stat_blk='var').histx.texts[0].get_text() == '$\\sigma^2$ = %.2f' % x.var()
+    plt.close('all')
+
+
+def test_scatter_plot_hist_statistics_follow_sigfigs_and_roundstats():
+    rng = np.random.default_rng(6)
+    x, y = rng.normal(0, 1, 60), rng.normal(0, 1, 60)
+    ax = gs.scatter_plot(x, y, hist=True, sigfigs=4, roundstats=True)
+    assert ax.histx.texts[0].get_text() == '$m$ = %.4f\n$\\sigma$ = %.4f' % (x.mean(), x.std())
+    ax = gs.scatter_plot(x, y, hist=True, sigfigs=3, roundstats=False)  # significant figures
+    assert ax.histy.texts[0].get_text() == '$m$ = %s\n$\\sigma$ = %s' % ('{:.3g}'.format(y.mean()), '{:.3g}'.format(y.std()))
+    plt.close('all')
+
+
+def test_scatter_plot_hist_on_a_log_axis_needs_values_above_zero():
+    x = np.array([0., 1., 2., 5., 9., 20.])
+    y = np.array([3., 1., 4., 1., 5., 9.])
+    with pytest.raises(ValueError, match='needs values above zero'):
+        gs.scatter_plot(x, y, hist=True, logx=True)
+    with pytest.raises(ValueError, match='log scale of y'):
+        gs.scatter_plot(y, x, hist=True, logy=True)
+    assert plt.get_fignums() == []  # the error comes before any figure is made
+    gs.scatter_plot(x, y, logx=True)  # without the histograms a zero is replaced, as before
+    plt.close('all')
+
+
+def test_scatter_plot_hist_y_histogram_is_clear_of_the_colour_bar():
+    rng = np.random.default_rng(2)
+    x, y = rng.normal(0, 1, 80), rng.normal(0, 1, 80)
+    ax = _drawn(gs.scatter_plot(x, y, hist=True, cbar=True))
+    bar = [a for a in ax.child_axes if a.get_title(loc='left')][0]
+    box, right = (_inches(ax, a.get_window_extent()) for a in (bar, ax.histy))
+    assert right.x0 > box.x1
+    plt.close('all')
+
+
+def test_scatter_plot_hist_weights_the_statistics():
+    rng = np.random.default_rng(4)
+    x, y, w = rng.normal(0, 1, 100), rng.normal(0, 1, 100), rng.uniform(0.2, 3, 100)
+    ax = gs.scatter_plot(x, y, wt=w, hist=True)
+    mean = np.average(x, weights=w)
+    assert '$m$ = %.2f' % mean in ax.histx.texts[0].get_text()
+    assert '$\\sigma$ = %.2f' % np.sqrt(np.average((x - mean) ** 2, weights=w)) in ax.histx.texts[0].get_text()
+    plt.close('all')
+
+
+def _clip_grid():
+    grid = gs.GridDef([4, 0.5, 1, 4, 0.5, 1, 1, 0.5, 1])  # cell centres 0.5, 1.5, 2.5, 3.5
+    return gs.DataFile(data=pd.DataFrame({'v': np.arange(16.)}), griddef=grid)
+
+
+def test_clip_plot_cells_by_centre():
+    square = [[0.9, 0.9], [3.1, 0.9], [3.1, 3.1], [0.9, 3.1]]  # holds the centres 1.5 and 2.5 only
+    ax = gs.clip_plot(_clip_grid(), square, var='v', cbar=False)
+    shown = ax.images[0].get_array()
+    assert np.isfinite(shown).sum() == 4
+    assert np.isfinite(shown[1:3, 1:3]).all()  # the rows with y 1.5 and 2.5, the columns with x 1.5 and 2.5
+    plt.close('all')
+
+
+def test_clip_plot_hull_and_polygon_file(tmp_path):
+    points = pd.DataFrame({'X': [0.4, 3.6, 3.6, 0.4, 2.0], 'Y': [0.4, 0.4, 3.6, 3.6, 2.0]})
+    hull = gs.convex_hull(points['X'], points['Y'])
+    assert len(hull) == 5 and (hull[0] == hull[-1]).all()  # four corners, the interior point is left out
+    ax = gs.clip_plot(_clip_grid(), 'hull', var='v', points=points, x='X', y='Y', cbar=False)
+    assert np.isfinite(ax.images[0].get_array()).sum() == 16  # the hull holds every cell centre
+    path = tmp_path / 'boundary.dat'
+    path.write_text('polygon\n2\nx\ny\n0.9 0.9\n3.1 0.9\n3.1 3.1\n0.9 3.1\n')
+    ax = gs.clip_plot(_clip_grid(), str(path), var='v', cbar=False)
+    assert np.isfinite(ax.images[0].get_array()).sum() == 4
+    plt.close('all')
+
+
+def test_clip_plot_errors():
+    with pytest.raises(ValueError, match='points'):
+        gs.clip_plot(_clip_grid(), 'hull', var='v')
+    with pytest.raises(ValueError, match='three corners'):
+        gs.clip_plot(_clip_grid(), [[0, 0], [1, 1]], var='v')
+    with pytest.raises(ValueError, match='rows'):
+        gs.clip_plot(pd.DataFrame({'v': [1., 2.]}), [[0, 0], [1, 0], [1, 1]], griddef=_clip_grid().griddef, var='v')
+    plt.close('all')
+
+
+def test_clip_plot_points_without_value_and_csv(tmp_path):
+    points = pd.DataFrame({'X': [0.4, 3.6, 3.6, 0.4, 2.0], 'Y': [0.4, 0.4, 3.6, 3.6, 2.0]})
+    ax = gs.clip_plot(_clip_grid(), 'hull', var='v', points=points, x='X', y='Y', cbar=False)
+    dots = ax.collections[-1]
+    assert len(dots.get_offsets()) == 5 and tuple(dots.get_facecolor()[0][:3]) == (0., 0., 0.)
+    assert ax.get_xlim() == (0.0, 4.0)  # the dots do not change the extent of the grid
+    csv = tmp_path / 'boundary.csv'
+    csv.write_text('x,y\n0.9,0.9\n3.1,0.9\n3.1,3.1\n0.9,3.1\n')
+    ax = gs.clip_plot(_clip_grid(), str(csv), var='v', cbar=False)
+    assert np.isfinite(ax.images[0].get_array()).sum() == 4
+    with pytest.raises(ValueError, match='one line'):
+        gs.convex_hull([0, 1, 2], [0, 1, 2])
+    plt.close('all')
+
+
+def test_clip_plot_default_title_and_colour_bar_label_name_the_variable():
+    square = [[0.9, 0.9], [3.1, 0.9], [3.1, 3.1], [0.9, 3.1]]
+    ax, colorbar = gs.clip_plot(_clip_grid(), square, var='v', return_cbar=True)
+    assert ax.get_title() == 'v Clipped to the Boundary'
+    assert colorbar.ax.get_ylabel() == 'v'
+    points = pd.DataFrame({'X': [0.4, 3.6, 3.6, 0.4, 2.0], 'Y': [0.4, 0.4, 3.6, 3.6, 2.0]})
+    ax = gs.clip_plot(_clip_grid(), 'hull', var='v', points=points, x='X', y='Y')
+    assert ax.get_title() == 'v Clipped to the Convex Hull'
+    # what the user gives is kept, and False removes the title
+    ax, colorbar = gs.clip_plot(_clip_grid(), square, var='v', title='Zinc', cbar_label='Zn (ppm)', return_cbar=True)
+    assert ax.get_title() == 'Zinc' and colorbar.ax.get_ylabel() == 'Zn (ppm)'
+    assert gs.clip_plot(_clip_grid(), square, var='v', title=False).get_title() == ''
+    assert gs.clip_plot(_clip_grid(), square, var='v', title=None).get_title() == 'v Clipped to the Boundary'
+    plt.close('all')
+
+
+def test_clip_plot_colour_bar_label_is_as_large_as_its_tick_labels():
+    square = [[0.9, 0.9], [3.1, 0.9], [3.1, 3.1], [0.9, 3.1]]
+    ax, colorbar = gs.clip_plot(_clip_grid(), square, var='v', return_cbar=True)
+    assert colorbar.ax.yaxis.label.get_size() == colorbar.ax.yaxis.get_ticklabels()[0].get_size()
+    # without a colour bar the plot is returned alone, and a colour bar is not asked for
+    ax = gs.clip_plot(_clip_grid(), square, var='v', cbar=False)
+    assert not isinstance(ax, tuple)
+    plt.close('all')
+
+
+def _hull_by_brute_force(xy):
+    """The corners of the convex hull found without a hull routine: a pair of points is an edge of the
+    hull when all the other points are on one side of the line through them (n ** 3 steps, small sets)"""
+    corners = set()
+    for i in range(len(xy)):
+        for j in range(len(xy)):
+            if i == j or (xy[i] == xy[j]).all():
+                continue
+            d = xy[j] - xy[i]
+            side = d[0] * (xy[:, 1] - xy[i, 1]) - d[1] * (xy[:, 0] - xy[i, 0])
+            if (side <= 1e-12 * np.abs(d).max()).all() and (side[np.abs(side) > 1e-12 * np.abs(d).max()] < 0).all():
+                on_line = np.abs(side) <= 1e-12 * np.abs(d).max()
+                t = ((xy - xy[i]) @ d) / (d @ d)
+                if not (on_line & ((t < -1e-12) | (t > 1 + 1e-12))).any():  # no point on the line outside the edge
+                    corners.update((tuple(xy[i]), tuple(xy[j])))
+    return corners
+
+
+@pytest.mark.parametrize('name, x, y', [('cluster', 'Xlocation', 'Ylocation'), ('oilsands', 'East', 'North'),
+                                        ('point2d_ind', 'X', 'Y')])
+def test_convex_hull_of_the_example_data_sets(name, x, y):
+    """The hull of a data set is a closed counter-clockwise polygon of data points that holds every point,
+    with the same corners as an independent search, and the same area as scipy."""
+    from scipy.spatial import ConvexHull
+    data = gs.ExampleData(name).data[[x, y]].drop_duplicates().sample(60, random_state=0)
+    hull = gs.convex_hull(data[x], data[y])
+    xy = data.to_numpy()
+    assert (hull[0] == hull[-1]).all()
+    assert {tuple(c) for c in hull[:-1]} == _hull_by_brute_force(xy)
+    assert {tuple(c) for c in hull[:-1]} <= {tuple(p) for p in xy}
+    area = 0.5 * np.sum(hull[:-1, 0] * hull[1:, 1] - hull[1:, 0] * hull[:-1, 1])
+    assert area > 0  # counter-clockwise
+    assert area == pytest.approx(ConvexHull(xy).volume)
+    for start, end in zip(hull[:-1], hull[1:]):  # every point is on the left of every edge, or on it
+        side = (end[0] - start[0]) * (xy[:, 1] - start[1]) - (end[1] - start[1]) * (xy[:, 0] - start[0])
+        assert (side >= -1e-9 * np.abs(xy).max() ** 2).all()
+    plt.close('all')
+
+
+def test_convex_hull_inputs_duplicates_nan_and_large_coordinates():
+    rng = np.random.default_rng(5)
+    xy = rng.uniform(0, 100, (40, 2))
+    expected = {tuple(c) for c in gs.convex_hull(xy[:, 0], xy[:, 1])[:-1]}
+    for x, y in ((list(xy[:, 0]), list(xy[:, 1])), (pd.Series(xy[:, 0]), pd.Series(xy[:, 1])),
+                 (pd.DataFrame(xy[:, :1]), pd.DataFrame(xy[:, 1:]))):
+        assert {tuple(c) for c in gs.convex_hull(x, y)[:-1]} == expected
+    # repeated locations and a pair with a NaN change nothing
+    x = np.append(np.tile(xy[:, 0], 2), np.nan)
+    y = np.append(np.tile(xy[:, 1], 2), 5.0)
+    assert {tuple(c) for c in gs.convex_hull(x, y)[:-1]} == expected
+    # a set moved far away (UTM-size coordinates) and turned has the moved and turned hull
+    theta = 0.7
+    turned = xy @ np.array([[np.cos(theta), np.sin(theta)], [-np.sin(theta), np.cos(theta)]]) + [5.5e5, 6.1e6]
+    moved = {tuple(np.round(c, 6)) for c in gs.convex_hull(turned[:, 0], turned[:, 1])[:-1]}
+    wanted = {tuple(np.round(np.array(c) @ np.array([[np.cos(theta), np.sin(theta)], [-np.sin(theta), np.cos(theta)]]) + [5.5e5, 6.1e6], 6))
+              for c in expected}
+    assert moved == wanted
+    # three points make a triangle; four on a line have no hull
+    assert len(gs.convex_hull([0, 1, 0], [0, 0, 1])) == 4
+    with pytest.raises(ValueError, match='one line'):
+        gs.convex_hull([0, 1, 2, 3], [1, 3, 5, 7])
+
+
+def _signed_volume(vertices, faces):
+    """Volume of a closed surface from its triangles, positive when they face outwards"""
+    a, b, c = (vertices[faces[:, i]] for i in range(3))
+    return np.sum(np.einsum('ij,ij->i', a, np.cross(b, c))) / 6
+
+
+def test_convex_hull_3d_of_a_cube_with_points_inside():
+    corners = np.array([[i, j, k] for i in (0, 2) for j in (0, 2) for k in (0, 2)], dtype=float)
+    inside = np.random.default_rng(0).uniform(0.1, 1.9, size=(50, 3))
+    xyz = np.vstack([inside, corners])
+    vertices, faces = gs.convex_hull_3d(*xyz.T)
+    assert {tuple(v) for v in vertices} == {tuple(c) for c in corners}
+    assert faces.shape == (12, 3)  # two triangles for each of the six sides
+    assert _signed_volume(vertices, faces) == pytest.approx(8.0)  # positive: the triangles face outwards
+
+
+def test_convex_hull_3d_has_exactly_the_points_on_a_sphere_as_corners_and_faces_that_enclose_every_point():
+    from scipy.spatial import ConvexHull
+    rng = np.random.default_rng(1)
+    sphere = rng.normal(size=(40, 3))
+    sphere = 10 * sphere / np.linalg.norm(sphere, axis=1)[:, None] + [100.0, 200.0, 300.0]
+    inside = [100.0, 200.0, 300.0] + rng.uniform(-4, 4, size=(100, 3))  # within 7 of the centre, the sphere has radius 10
+    xyz = np.vstack([inside, sphere])
+    rng.shuffle(xyz)
+    vertices, faces = gs.convex_hull_3d(*xyz.T)
+    assert {tuple(v) for v in vertices} == {tuple(p) for p in sphere}  # every point on the sphere, none inside
+    assert _signed_volume(vertices, faces) == pytest.approx(ConvexHull(xyz).volume)
+    corners = vertices[faces]
+    normals = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
+    for normal, corner in zip(normals, corners[:, 0]):  # no point is beyond any face
+        assert ((xyz - corner) @ normal <= 1e-6 * np.linalg.norm(normal)).all()
+
+
+def test_convex_hull_3d_inputs_nan_and_errors():
+    cube = np.array([[i, j, k] for i in (0, 1) for j in (0, 1) for k in (0, 1)], dtype=float)
+    vertices, faces = gs.convex_hull_3d(list(cube[:, 0]) + [np.nan], list(cube[:, 1]) + [5.0], list(cube[:, 2]) + [5.0])
+    assert len(vertices) == 8 and len(faces) == 12  # the location with a NaN is left out
+    with pytest.raises(ValueError, match='four'):
+        gs.convex_hull_3d([0, 1, 0], [0, 0, 1], [0, 0, 0])
+    with pytest.raises(ValueError, match='plane'):
+        gs.convex_hull_3d([0, 1, 0, 1], [0, 0, 1, 1], [5, 5, 5, 5])  # all at the same elevation
+    with pytest.raises(ValueError, match='plane'):
+        gs.convex_hull_3d([0, 1, 2, 3], [0, 1, 2, 3], [0, 1, 2, 3])  # on one line
+
+
+def test_clip_plot_axes_options():
+    """Ticks, font size (also of the colour bar), limits and the colour of the empty cells can be set."""
+    square = [[0.9, 0.9], [3.1, 0.9], [3.1, 3.1], [0.9, 3.1]]
+    ax = gs.clip_plot(_clip_grid(), square, var='v', ticks=6, fontsize={'label': 15, 'tick': 9},
+                      xlim=(0, 3), ylim=(1, 4), background='lightgrey')
+    ax.figure.canvas.draw()
+    assert ax.xaxis.get_major_ticks()[0].tick1line.get_markersize() == 6
+    assert ax.xaxis.label.get_fontsize() == 15 and ax.get_xticklabels()[0].get_fontsize() == 9
+    assert ax.get_xlim() == (0, 3) and ax.get_ylim() == (1, 4)
+    assert tuple(ax.get_facecolor()[:3]) == (0.8274509803921568,) * 3
+    colorbar_axis = [a for a in ax.figure.axes if a is not ax][0]
+    assert colorbar_axis.yaxis.label.get_fontsize() == 15
+    assert colorbar_axis.get_yticklabels()[0].get_fontsize() == 9
+    plt.close('all')
+    ax = gs.clip_plot(_clip_grid(), square, var='v', cbar=False, ticks=False)
+    ax.figure.canvas.draw()
+    assert ax.xaxis.get_major_ticks()[0].tick1line.get_markersize() == 0
+    plt.close('all')
+
+
+def test_clip_plot_outline_default_is_for_the_hull_only():
+    """The convex hull is drawn by default, a given polygon is not; outline overrides both."""
+    square = [[0.9, 0.9], [3.1, 0.9], [3.1, 3.1], [0.9, 3.1]]
+    points = pd.DataFrame({'x': [1., 3, 2, 1.5], 'y': [1., 1, 3, 2]})
+    hull = dict(points=points, x='x', y='y')
+    assert len(gs.clip_plot(_clip_grid(), square, var='v', cbar=False).lines) == 0
+    assert len(gs.clip_plot(_clip_grid(), 'hull', var='v', cbar=False, **hull).lines) == 1
+    assert len(gs.clip_plot(_clip_grid(), square, var='v', cbar=False, outline=True).lines) == 1
+    assert len(gs.clip_plot(_clip_grid(), 'hull', var='v', cbar=False, outline=False, **hull).lines) == 0
+    plt.close('all')
+
+
+def test_clip_plot_limits_are_kept_when_points_are_drawn():
+    """xlim and ylim also apply when the data locations are drawn on top."""
+    square = [[0.9, 0.9], [3.1, 0.9], [3.1, 3.1], [0.9, 3.1]]
+    points = pd.DataFrame({'x': [1., 3, 2, 1.5], 'y': [1., 1, 3, 2]})
+    ax = gs.clip_plot(_clip_grid(), square, var='v', cbar=False, points=points, x='x', y='y',
+                      xlim=(0, 2), ylim=(-1, 5))
+    assert ax.get_xlim() == (0, 2) and ax.get_ylim() == (-1, 5)
+    plt.close('all')
+
+def _gt_twin(ax):
+    """The axis of the grades, which shares the x axis with the one of the tonnages"""
+    return [a for a in ax.figure.axes if a is not ax and a.get_shared_x_axes().joined(a, ax)][0]
+
+
+def test_grade_tonnage_plot_tonnage_and_grade_by_hand():
+    # values 1, 2, 3, 4 with weights 1, 1, 2, 4: above 3 are weights 2 and 4 with grades 3 and 4
+    data = pd.DataFrame({'g': [1., 2., 3., 4.], 'w': [1., 1., 2., 4.]})
+    ax = gs.grade_tonnage_plot(data, 'g', weights='w', cutoffs=[0., 2., 3., 5.])
+    np.testing.assert_allclose(ax.get_lines()[0].get_ydata(), [1., 7 / 8, 6 / 8, 0.])
+    np.testing.assert_allclose(_gt_twin(ax).get_lines()[0].get_ydata(),
+                               [(1 + 2 + 6 + 16) / 8, (2 + 6 + 16) / 7, (6 + 16) / 6, np.nan])
+    ax = gs.grade_tonnage_plot(data, 'g', cutoffs=[2.], block_tonnes=10)
+    np.testing.assert_allclose(ax.get_lines()[0].get_ydata(), [30.])
+    assert ax.get_ylabel() == 'Tonnes Above Cutoff'
+    plt.close('all')
+
+
+def test_grade_tonnage_plot_models_in_the_order_given():
+    data = gs.ExampleData('3d_estimate')
+    ax = gs.grade_tonnage_plot(data, ['True', 'Estimate'], labels=['Data', 'Estimate'])
+    assert [t.get_text() for t in ax.get_legend().get_texts()] == [
+        'Data - Fraction', 'Estimate - Fraction', 'Data - Grade', 'Estimate - Grade']
+    assert len(ax.get_lines()) == 2 and len(_gt_twin(ax).get_lines()) == 2
+    assert ax.get_ylabel() == 'Fraction Above Cutoff' and _gt_twin(ax).get_ylabel() == 'Mean Grade Above Cutoff'
+    # a list of tables gives the same curves as the columns of one table
+    ax2 = gs.grade_tonnage_plot([data.data, data.data], ['True', 'Estimate'])
+    for a, b in zip(ax.get_lines(), ax2.get_lines()):
+        np.testing.assert_allclose(a.get_ydata(), b.get_ydata())
+    plt.close('all')
+
+
+def test_grade_tonnage_plot_default_cutoffs_and_log_axis():
+    data = pd.DataFrame({'a': [0.5, 1., 2., 8.], 'b': [0.25, 1., 4., 16.]})
+    ax = gs.grade_tonnage_plot(data, ['a', 'b'], ncut=5)
+    np.testing.assert_allclose(ax.get_lines()[0].get_xdata(), np.linspace(0.25, 16., 5))
+    ax = gs.grade_tonnage_plot(data, ['a', 'b'], ncut=3, logx=True)
+    assert ax.get_xscale() == 'log'
+    np.testing.assert_allclose(ax.get_lines()[0].get_xdata(), [0.25, 2., 16.])
+    plt.close('all')
+
+
+def test_grade_tonnage_plot_draws_on_the_axis_it_is_given_and_follows_the_parameters():
+    data = gs.ExampleData('3d_estimate')
+    fig, axes = plt.subplots(1, 2)
+    ax = gs.grade_tonnage_plot(data, 'True', ax=axes[1], title='T')
+    assert ax is axes[1] and ax.figure is fig and ax.get_title() == 'T'
+    plt.close('all')
+    ax = gs.grade_tonnage_plot(data, 'True')
+    assert tuple(ax.figure.get_size_inches()) == tuple(gs.Parameters['plotting.grade_tonnage_plot.figsize'])
+    plt.close('all')
+
+
+def test_grade_tonnage_plot_each_column_of_a_table_is_a_model():
+    values = np.arange(12, dtype=float).reshape(4, 3)
+    ax = gs.grade_tonnage_plot(values, cutoffs=[0., 5.])
+    assert len(ax.get_lines()) == 3
+    ax = gs.grade_tonnage_plot(pd.DataFrame(values, columns=list('abc')))
+    assert [t.get_text() for t in ax.get_legend().get_texts()][:3] == ['a - Fraction', 'b - Fraction', 'c - Fraction']
+    plt.close('all')
+
+
+def test_grade_tonnage_plot_without_a_labelled_model_has_no_legend_and_accepts_a_0d_array():
+    data = pd.DataFrame({'a': [1., 2., 3., 4.], 'b': [2., 3., 4., 5.]})
+    assert gs.grade_tonnage_plot(data, ['a', 'b'], labels=[None, None]).get_legend() is None
+    assert gs.grade_tonnage_plot(data, 'a', labels=[None]).get_legend() is None
+    ax = gs.grade_tonnage_plot(data, ['a', 'b'], lw=np.array(2.), alpha=np.float64(0.5))
+    assert ax.get_lines()[1].get_linewidth() == 2 and ax.get_lines()[1].get_alpha() == 0.5
+    plt.close('all')
+
+
+def test_grade_tonnage_plot_errors_leave_no_figure_open():
+    data = pd.DataFrame({'a': [1., 2.], 'b': [3., 4.]})
+    plt.close('all')
+    for call in (lambda: gs.grade_tonnage_plot(data, ['a', 'c']),
+                 lambda: gs.grade_tonnage_plot(data, ['a', 'b'], labels=['x']),
+                 lambda: gs.grade_tonnage_plot(data, ['a', 'b'], colors=['r']),
+                 lambda: gs.grade_tonnage_plot(data, ['a', 'b'], weights=[1., 1., 1.]),
+                 lambda: gs.grade_tonnage_plot(data, ['a', 'b'], cutoffs=[0., 1.], logx=True),
+                 lambda: gs.grade_tonnage_plot(pd.DataFrame({'a': [np.nan] * 3}), 'a', cutoffs=[0.]),
+                 lambda: gs.grade_tonnage_plot(data, 'a', weights=[0., 0.], cutoffs=[0.]),
+                 lambda: gs.grade_tonnage_plot(data, ['a', 'b'], alpha=[0.5]),
+                 lambda: gs.grade_tonnage_plot(data, 'a', ncut=1)):
+        with pytest.raises(ValueError):
+            call()
+    assert plt.get_fignums() == []
+
+
+def _gt_by_brute_force(values, weights, cutoffs):
+    values = np.asarray(values, dtype=float)
+    weights = np.ones(len(values)) if weights is None else np.asarray(weights, dtype=float)
+    ok = ~np.isnan(values) & ~np.isnan(weights)
+    values, weights = values[ok], weights[ok]
+    above = [values >= c for c in cutoffs]
+    tonnage = [weights[m].sum() / weights.sum() for m in above]
+    grade = [(weights[m] * values[m]).sum() / weights[m].sum() if weights[m].sum() > 0 else np.nan for m in above]
+    return np.array(tonnage), np.array(grade)
+
+
+@pytest.mark.parametrize('name, var', [('oilsands', ['Bitumen', 'Fines']), ('3d_estimate', ['True', 'Estimate']),
+                                       ('accuracy_plot', None)])
+def test_grade_tonnage_plot_matches_a_brute_force_calculation_on_the_example_data(name, var):
+    data = gs.ExampleData(name)
+    table = data.data if hasattr(data, 'data') and not isinstance(data, pd.DataFrame) else data
+    var = list(table.columns) if var is None else var
+    ax = gs.grade_tonnage_plot(data, var)
+    cutoffs = ax.get_lines()[0].get_xdata()
+    assert cutoffs[0] == np.nanmin(table[var].values) and cutoffs[-1] == np.nanmax(table[var].values)
+    for i, column in enumerate(var):
+        tonnage, grade = _gt_by_brute_force(table[column].values, None, cutoffs)
+        np.testing.assert_allclose(ax.get_lines()[i].get_ydata(), tonnage, atol=1e-12)
+        np.testing.assert_allclose(_gt_twin(ax).get_lines()[i].get_ydata(), grade, atol=1e-12)
+        assert (np.diff(tonnage) <= 0).all() and (np.diff(grade[~np.isnan(grade)]) >= -1e-12).all()
+    plt.close('all')
+
+
+def test_grade_tonnage_plot_with_weights_and_missing_values_and_the_same_result_twice():
+    rng = np.random.default_rng(3)
+    data = pd.DataFrame({'a': rng.lognormal(size=300), 'b': rng.lognormal(size=300)})
+    data.loc[:60, 'b'] = np.nan
+    weights = rng.uniform(0.1, 2, 300)
+    ax = gs.grade_tonnage_plot(data, ['a', 'b'], weights=weights, ncut=12)
+    again = gs.grade_tonnage_plot(data, ['a', 'b'], weights=weights, ncut=12)
+    cutoffs = ax.get_lines()[0].get_xdata()
+    for i, column in enumerate('ab'):
+        tonnage, grade = _gt_by_brute_force(data[column].values, weights, cutoffs)
+        np.testing.assert_allclose(ax.get_lines()[i].get_ydata(), tonnage, atol=1e-12)
+        np.testing.assert_allclose(_gt_twin(ax).get_lines()[i].get_ydata(), grade, atol=1e-12)
+        np.testing.assert_array_equal(ax.get_lines()[i].get_ydata(), again.get_lines()[i].get_ydata())
+    plt.close('all')
+
+
+def test_grade_tonnage_plot_many_realizations_keep_a_short_legend():
+    data = gs.ExampleData('accuracy_plot')
+    reals = list(data.columns[1:])
+    ax = gs.grade_tonnage_plot(data, [data.columns[0]] + reals, colors=['k'] + ['0.6'] * len(reals),
+                               labels=['Data', 'Realizations'] + [None] * (len(reals) - 1), alpha=[1.] + [0.4] * len(reals), lw=[2.] + [1.] * len(reals))
+    assert len(ax.get_lines()) == 1 + len(reals) and ax.get_lines()[1].get_alpha() == 0.4
+    assert ax.get_lines()[0].get_alpha() == 1 and ax.get_lines()[0].get_linewidth() == 2
+    assert ax.get_lines()[1].get_linewidth() == 1
+    assert [t.get_text() for t in ax.get_legend().get_texts()] == [
+        'Data - Fraction', 'Realizations - Fraction', 'Data - Grade', 'Realizations - Grade']
+    assert gs.grade_tonnage_plot(data, list(data.columns)).get_legend() is None  # 101 models, no labels
+    assert gs.grade_tonnage_plot(data, list(data.columns), legend=True).get_legend() is not None
+    plt.close('all')
+
+
+def _gtcurve_loop(values, weights, trim, clip, cut_range, ncut):
+    """One model as the CCG program gtcurve_sim computes it, value by value (tonnage as a fraction)"""
+    kept = [(min(v, clip), w) for v, w in zip(values, weights) if not (v < trim[0] or v >= trim[1]) and w > 1e-10]
+    total = sum(w for _, w in kept)
+    tonnage, grade = [], []
+    for i in range(ncut):
+        cutoff = cut_range[0] + i / (ncut - 1) * (cut_range[1] - cut_range[0])
+        above = [(v, w) for v, w in kept if v >= cutoff]
+        weight = sum(w for _, w in above)
+        tonnage.append(weight / total)
+        grade.append(sum(v * w for v, w in above) / weight)
+    return np.array(tonnage), np.array(grade)
+
+
+def _gt_curves(ax):
+    """The lines of the tonnage (left) and grade (right) axes of grade_tonnage_plot"""
+    twin = [a for a in ax.figure.axes if a is not ax and a.get_shared_x_axes().joined(a, ax)][0]
+    return ax.get_lines(), twin.get_lines(), twin
+
+
+def test_grade_tonnage_plot_trim_clip_and_cut_range_as_gtcurve():
+    rng = np.random.default_rng(1)
+    values, weights = rng.lognormal(0, 0.8, 300) - 0.2, rng.uniform(0.5, 2, 300)
+    table = pd.DataFrame({'v': values, 'w': weights})
+    ax = gs.grade_tonnage_plot(table, 'v', weights='w', trim=(0.0, 5.0), clip=2.5, cut_range=(0.0, 2.5), ncut=7)
+    tonnage, grade, _ = _gt_curves(ax)
+    expected_t, expected_g = _gtcurve_loop(values, weights, (0.0, 5.0), 2.5, (0.0, 2.5), 7)
+    np.testing.assert_allclose(tonnage[0].get_xdata(), np.linspace(0, 2.5, 7))
+    np.testing.assert_allclose(tonnage[0].get_ydata(), expected_t)
+    np.testing.assert_allclose(grade[0].get_ydata(), expected_g)
+    # a value at the upper trimming limit is left out, one at the lower limit is kept
+    ax = gs.grade_tonnage_plot(pd.DataFrame({'v': [1., 2., 3., 4.]}), 'v', trim=(1.0, 4.0), cut_range=(1., 3.), ncut=3)
+    np.testing.assert_allclose(_gt_curves(ax)[0][0].get_ydata(), [1., 2 / 3, 1 / 3])
+    plt.close('all')
+
+
+@pytest.mark.parametrize('nsim', [5, 10, 25, 100])
+def test_grade_tonnage_plot_average_and_band_as_gtcurve_sim(nsim):
+    """The mean of the curves, and the interpolated percentiles of the curves (numpy.percentile), which with
+    few realizations are inside the lowest and highest curve."""
+    rng = np.random.default_rng(nsim)
+    reals = rng.lognormal(0, 0.7, (200, nsim))
+    table = pd.DataFrame(reals, columns=['r%d' % k for k in range(nsim)])
+    ax = gs.grade_tonnage_plot(table, cut_range=(0.2, 2.0), ncut=9, average=True, band=(0.1, 0.9))
+    curves = [_gtcurve_loop(reals[:, k], np.ones(200), (-1e9, 1e9), 1e9, (0.2, 2.0), 9) for k in range(nsim)]
+    tons, grades = np.array([c[0] for c in curves]), np.array([c[1] for c in curves])
+    lines, grade_lines, twin = _gt_curves(ax)
+    np.testing.assert_allclose(lines[-1].get_ydata(), tons.mean(axis=0))
+    np.testing.assert_allclose(grade_lines[-1].get_ydata(), grades.mean(axis=0))
+    for axis, curve in ((ax, tons), (twin, grades)):
+        low, high = np.percentile(curve, [10, 90], axis=0)
+        vertices = axis.collections[0].get_paths()[0].vertices
+        np.testing.assert_allclose(vertices[1:10, 1], low)
+        np.testing.assert_allclose(vertices[11:20, 1][::-1], high)
+    plt.close('all')
+
+
+def test_grade_tonnage_plot_average_of_chosen_models_and_legend():
+    data = pd.DataFrame({'data': [1., 2., 3.], 'a': [1., 1., 1.], 'b': [3., 3., 3.]})
+    ax = gs.grade_tonnage_plot(data, labels=['Data', 'A', None], realizations=[1, 2], average=True, band=(0.05, 0.95),
+                               cut_range=(1., 3.), ncut=3)
+    lines, grade_lines, _ = _gt_curves(ax)
+    np.testing.assert_allclose(lines[-1].get_ydata(), [1., 0.5, 0.5])  # mean of a (1, 0, 0) and b (1, 1, 1)
+    names = [t.get_text() for t in ax.get_legend().get_texts()]
+    assert names == ['Data - Fraction', 'A - Fraction', 'Data - Grade', 'A - Grade', 'Average - Fraction',
+                     'Average - Grade', 'P5 to P95']
+    # a has nothing at or above the cutoffs 2 and 3, so there is no average grade or band of the grades there
+    np.testing.assert_allclose(grade_lines[-1].get_ydata(), [2., np.nan, np.nan])
+    from pygeostat.plotting.grade_tonnage_plot import _band
+    low, high = _band(np.array([[1., np.nan], [2., 3.]]), (0.1, 0.9))
+    np.testing.assert_allclose(low, [1.1, np.nan])
+    np.testing.assert_allclose(high, [1.9, np.nan])
+    plt.close('all')
+
+
+def test_grade_tonnage_plot_new_options_are_checked_before_a_figure_is_made():
+    data = pd.DataFrame({'a': [1., 2., 3.], 'b': [2., 3., 4.]})
+    for kwargs, message in (({'trim': (3, 1)}, 'trim'), ({'cut_range': (2, 2)}, 'cut_range'),
+                            ({'band': (0.9, 0.1)}, 'band'), ({'band': (0.1, 0.9), 'realizations': [2]}, 'realizations'),
+                            ({'average': True, 'realizations': []}, 'realizations')):
+        with pytest.raises(ValueError, match=message):
+            gs.grade_tonnage_plot(data, **kwargs)
+    assert plt.get_fignums() == []
+
+
+def test_grade_tonnage_plot_zeros_of_the_two_axes_are_at_the_same_height():
+    data = pd.DataFrame({'a': [-5., -4., -3., -2., 3.], 'b': [-4., -3., -1., 2., 6.]})
+    ax = gs.grade_tonnage_plot(data, cut_range=(-5., 3.), ncut=5)
+    twin = ax.figure.axes[-1]
+    heights = [-a.get_ylim()[0] / (a.get_ylim()[1] - a.get_ylim()[0]) for a in (ax, twin)]
+    assert heights[0] > 0 and heights[0] == pytest.approx(heights[1])
+    plt.close('all')
+
+
+def test_grade_tonnage_plot_keeps_the_range_of_grades_that_do_not_reach_zero():
+    data = pd.DataFrame({'a': np.linspace(5, 10, 50), 'b': np.linspace(6, 11, 50)})
+    ax = gs.grade_tonnage_plot(data)
+    assert ax.figure.axes[-1].get_ylim()[0] > 0
+    plt.close('all')
+
+
+def test_grade_tonnage_plot_axis_colours():
+    """'line' colours both vertical axes like the line of one model; a pair sets each axis; None keeps the style."""
+    data = pd.DataFrame({'g': [1., 2., 3., 4.]})
+    ax = gs.grade_tonnage_plot(data, 'g', colors=['red'], axis_colors='line')
+    twin = _gt_twin(ax)
+    ax.figure.canvas.draw()
+    for axis, side in ((ax, 'left'), (twin, 'right')):
+        assert axis.yaxis.label.get_color() == 'red'
+        assert axis.get_yticklabels()[0].get_color() == 'red'
+        assert axis.yaxis.get_major_ticks()[0].tick1line.get_color() == 'red' or \
+            axis.yaxis.get_major_ticks()[0].tick2line.get_color() == 'red'
+        assert axis.spines[side].get_edgecolor()[:3] == (1.0, 0.0, 0.0)
+    assert ax.xaxis.label.get_color() != 'red'  # only the vertical axes
+    plt.close('all')
+    ax = gs.grade_tonnage_plot(data, 'g', axis_colors=('navy', None))
+    twin = _gt_twin(ax)
+    assert ax.yaxis.label.get_color() == 'navy' and twin.yaxis.label.get_color() != 'navy'
+    plt.close('all')
+    with pytest.raises(ValueError, match="for one model"):
+        gs.grade_tonnage_plot(gs.ExampleData('3d_estimate'), ['True', 'Estimate'], axis_colors='line')
+    with pytest.raises(ValueError, match='pair'):
+        gs.grade_tonnage_plot(data, 'g', axis_colors=('red',))
+    assert len(plt.get_fignums()) == 0
+
+
+def test_grade_tonnage_plot_axes_options():
+    data = pd.DataFrame({'g': [1., 2., 3., 4.]})
+    ax = gs.grade_tonnage_plot(data, 'g', ticks=6, fontsize={'label': 15, 'tick': 8}, background='lightgrey')
+    twin = _gt_twin(ax)
+    ax.figure.canvas.draw()
+    assert ax.yaxis.get_major_ticks()[0].tick1line.get_markersize() == 6
+    assert twin.yaxis.get_major_ticks()[0].tick2line.get_markersize() == 6
+    assert ax.yaxis.label.get_fontsize() == 15 and twin.yaxis.label.get_fontsize() == 15
+    assert twin.get_yticklabels()[0].get_fontsize() == 8
+    assert tuple(ax.get_facecolor()[:3]) == (0.8274509803921568,) * 3
+    plt.close('all')
+
+
+def test_grade_tonnage_plot_limits_of_the_two_vertical_axes():
+    """ylim sets the tonnage axis (left) and ylim2 the grade axis (right); without them the zeros still line up."""
+    data = pd.DataFrame({'g': [1., 2., 3., 4.]})
+    ax = gs.grade_tonnage_plot(data, 'g', ylim=(-0.2, 2), ylim2=(0, 10))
+    twin = _gt_twin(ax)
+    assert ax.get_ylim() == (-0.2, 2) and twin.get_ylim() == (0, 10)
+    assert ax.get_xlim() == gs.grade_tonnage_plot(data, 'g').get_xlim()  # the x axis is not touched
+    plt.close('all')
+    ax = gs.grade_tonnage_plot(data, 'g', ylim=(0, 3))
+    assert ax.get_ylim() == (0, 3) and _gt_twin(ax).get_ylim() != (0, 3)  # only the left one is set
+    plt.close('all')
+    for kwargs, message in (({'ylim': (2, 1)}, 'ylim must be'), ({'ylim2': (1, 2, 3)}, 'ylim2 must be')):
+        with pytest.raises(ValueError, match=message):
+            gs.grade_tonnage_plot(data, 'g', **kwargs)
+    assert plt.get_fignums() == []
+
+def _scatter_3d_data():
+    return pd.DataFrame({'a': [0., 1., 2., 3., 4., np.nan], 'b': [1., 2., 3., 4., 5., 6.],
+                         'c': [5., 4., 3., 2., 1., 0.], 'd': [10., 20., 30., 40., 50., 60.],
+                         'k': ['p', 'q', 'p', 'q', 'p', 'q']})
+
+
+def test_scatter_plot_3d_points_and_labels():
+    ax = gs.scatter_plot_3d(_scatter_3d_data(), 'a', 'b', 'c')
+    assert (ax.get_xlabel(), ax.get_ylabel(), ax.get_zlabel()) == ('a', 'b', 'c')
+    assert ax._draw_grid
+    assert not gs.scatter_plot_3d(_scatter_3d_data(), 'a', 'b', 'c', grid=False)._draw_grid
+    x, y, z = ax.collections[0]._offsets3d
+    np.testing.assert_allclose(x, [0., 1., 2., 3., 4.])  # the row with a NaN is left out
+    np.testing.assert_allclose(y, [1., 2., 3., 4., 5.])
+    np.testing.assert_allclose(z, [5., 4., 3., 2., 1.])
+    ax = gs.scatter_plot_3d(_scatter_3d_data(), 'a', 'b', 'c', xlabel='A', title='T', elev=10, azim=20)
+    assert ax.get_xlabel() == 'A' and ax.get_title() == 'T' and (ax.elev, ax.azim) == (10, 20)
+    plt.close('all')
+
+
+def test_scatter_plot_3d_colour_variable_and_limits():
+    ax = gs.scatter_plot_3d(_scatter_3d_data(), 'a', 'b', 'c', c='d', clim=(0, 100))
+    points = ax.collections[0]
+    assert points.get_clim() == (0, 100)
+    np.testing.assert_allclose(points.get_array(), [10., 20., 30., 40., 50.])
+    assert ax.figure.axes[-1].get_ylabel() == 'd'  # the colour bar
+    ax = gs.scatter_plot_3d(_scatter_3d_data(), 'a', 'b', 'c', c='d', cbar=False)
+    assert len(ax.figure.axes) == 1
+    ax = gs.scatter_plot_3d(_scatter_3d_data(), 'a', 'b', 'c', c='red')
+    assert len(ax.figure.axes) == 1 and ax.collections[0].get_array() is None
+    plt.close('all')
+
+
+def test_scatter_plot_3d_shapes_by_category():
+    ax = gs.scatter_plot_3d(_scatter_3d_data(), 'a', 'b', 'c', cat='k')
+    assert [t.get_text() for t in ax.get_legend().get_texts()] == ['p', 'q']
+    assert ax.get_legend().get_title().get_text() == 'k'
+    assert [len(p._offsets3d[0]) for p in ax.collections] == [3, 2]  # p: rows 0, 2, 4; q: 1, 3
+    shapes = [p.get_paths()[0].vertices for p in ax.collections]
+    circle = matplotlib.markers.MarkerStyle('o').get_path().vertices
+    triangle = matplotlib.markers.MarkerStyle('^').get_path().vertices
+    assert shapes[0].shape == circle.shape and shapes[1].shape == triangle.shape
+    ax = gs.scatter_plot_3d(_scatter_3d_data().assign(k=[2., 1., 2., 1., 2., 1.]), 'a', 'b', 'c',
+                            cat='k', markers=['s', 'D'])
+    assert [t.get_text() for t in ax.get_legend().get_texts()] == ['1', '2']  # sorted, 1 for 1.0
+    assert [len(p._offsets3d[0]) for p in ax.collections] == [2, 3]
+    plt.close('all')
+
+
+def test_scatter_plot_3d_errors_leave_no_figure():
+    data = _scatter_3d_data()
+    with pytest.raises(ValueError, match="'nope'"):
+        gs.scatter_plot_3d(data, 'a', 'b', 'nope')
+    with pytest.raises(ValueError, match="'nope'"):
+        gs.scatter_plot_3d(data, 'a', 'b', 'c', cat='nope')
+    with pytest.raises(ValueError, match='neither a column'):
+        gs.scatter_plot_3d(data, 'a', 'b', 'c', c='nope')
+    with pytest.raises(ValueError, match='3D axis'):
+        gs.scatter_plot_3d(data, 'a', 'b', 'c', ax=plt.figure().add_subplot())
+    plt.close('all')
+    with pytest.raises(ValueError, match='2 categories and 1 markers'):
+        gs.scatter_plot_3d(data, 'a', 'b', 'c', cat='k', markers=['o'])
+    with pytest.raises(ValueError, match='No row'):
+        gs.scatter_plot_3d(data.assign(a=np.nan), 'a', 'b', 'c')
+    with pytest.raises(ValueError, match='DataFile or a pd.DataFrame'):
+        gs.scatter_plot_3d(data.values, 'a', 'b', 'c')
+    assert plt.get_fignums() == []
+
+
+def test_scatter_plot_3d_axis_datafile_and_output(plot_output_dir):
+    fig = plt.figure()
+    ax3 = fig.add_subplot(projection='3d')
+    out = os.path.join(plot_output_dir, 'scatter3d.png')
+    data = gs.ExampleData('3d_correlation')
+    ax = gs.scatter_plot_3d(data, 'Var1', 'Var2', 'Var3', c='PC1', ax=ax3, output_file=out)
+    assert ax is ax3 and plt.get_fignums() == [fig.number] and os.path.isfile(out)
+    assert len(ax.collections[0]._offsets3d[0]) == len(data.data)
+    plt.close('all')
+
+
+def test_scatter_plot_3d_colour_by_category():
+    data = _scatter_3d_data().assign(k=['p', 'q', 'r', 'p', 'q', 'r'], a=[0., 1., 2., 3., 4., 5.])
+    ax = gs.scatter_plot_3d(data, 'a', 'b', 'c', cat='k', cat_as='color')
+    palette = plt.get_cmap('tab10')
+    assert [tuple(p.get_facecolor()[0][:3]) for p in ax.collections] == [palette(i)[:3] for i in range(3)]
+    # the shape is the same for all the categories, the legend shows each colour
+    assert len({p.get_paths()[0].vertices.shape for p in ax.collections}) == 1
+    assert [t.get_text() for t in ax.get_legend().get_texts()] == ['p', 'q', 'r']
+    assert [h.get_markerfacecolor() for h in ax.get_legend().legend_handles] == [palette(i) for i in range(3)]
+    # given colours, and colour with shape
+    ax = gs.scatter_plot_3d(data, 'a', 'b', 'c', cat='k', cat_as='both', colors=['red', 'green', 'blue'])
+    assert [tuple(p.get_facecolor()[0][:3]) for p in ax.collections] == [(1., 0., 0.), (0., 0.5019607843137255, 0.), (0., 0., 1.)]
+    assert len({p.get_paths()[0].vertices.shape for p in ax.collections}) == 3
+    # shapes are still the default, with one colour
+    ax = gs.scatter_plot_3d(data, 'a', 'b', 'c', cat='k')
+    assert len({tuple(p.get_facecolor()[0]) for p in ax.collections}) == 1
+    plt.close('all')
+
+
+def test_scatter_plot_3d_colour_by_category_with_many_categories_and_errors():
+    data = pd.DataFrame({'a': np.arange(12.), 'b': np.arange(12.) ** 2, 'c': np.arange(12.)[::-1], 'k': np.arange(12)})
+    ax = gs.scatter_plot_3d(data, 'a', 'b', 'c', cat='k', cat_as='color')  # more than 10: the colours of plotting.cmap_cat
+    cmap = plt.get_cmap(gs.Parameters['plotting.cmap_cat'])
+    assert tuple(ax.collections[11].get_facecolor()[0][:3]) == cmap(11)[:3]
+    plt.close('all')
+    with pytest.raises(ValueError, match='cat_as'):
+        gs.scatter_plot_3d(data, 'a', 'b', 'c', cat='k', cat_as='size')
+    with pytest.raises(ValueError, match='cannot also be colored'):
+        gs.scatter_plot_3d(data.assign(d=1.), 'a', 'b', 'c', c='d', cat='k', cat_as='color')
+    with pytest.raises(ValueError, match='12 categories and 3 colors'):
+        gs.scatter_plot_3d(data, 'a', 'b', 'c', cat='k', cat_as='color', colors=['r', 'g', 'b'])
+    assert plt.get_fignums() == []
+
+
+def test_scatter_plot_3d_legend_stays_above_the_points_of_many_categories():
+    """matplotlib sets the zorder of each 3D collection from its depth, so with several categories some of them are
+    drawn over a default legend and hide its entries."""
+    rng = np.random.default_rng(0)
+    data = pd.DataFrame(rng.normal(size=(60, 3)), columns=['a', 'b', 'c']).assign(k=np.arange(60) % 6)
+    ax = gs.scatter_plot_3d(data, 'a', 'b', 'c', cat='k')
+    ax.figure.canvas.draw()
+    assert max(collection.get_zorder() for collection in ax.collections) > 5  # depth zorders pass the default legend's
+    assert ax.get_legend().get_zorder() > max(collection.get_zorder() for collection in ax.collections)
+    plt.close('all')
+
+
+def test_scatter_plot_3d_drop_lines_reach_the_floor():
+    from mpl_toolkits.mplot3d.art3d import Line3DCollection
+    data = _scatter_3d_data()
+    ax = gs.scatter_plot_3d(data, 'a', 'b', 'c')
+    assert not [c for c in ax.collections if isinstance(c, Line3DCollection)]
+    ax = gs.scatter_plot_3d(data, 'a', 'b', 'c', drop_lines=True)
+    lines = [c for c in ax.collections if isinstance(c, Line3DCollection)]
+    assert len(lines) == 1 and len(lines[0]._segments3d) == 5  # the row with a NaN has no line
+    floor = ax.get_zlim()[0]
+    for (x0, y0, z0), (x1, y1, z1) in lines[0]._segments3d:
+        assert (x0, y0) == (x1, y1) and z0 == floor and z1 >= floor
+    np.testing.assert_allclose(sorted(s[1][2] for s in lines[0]._segments3d), [1., 2., 3., 4., 5.])
+    plt.close('all')
+
+
+def test_scatter_plot_3d_shape_only_points_are_dark_and_the_legend_title_is_as_large_as_the_entries():
+    data = pd.DataFrame({'a': np.arange(6.), 'b': np.arange(6.) ** 2, 'c': np.arange(6.)[::-1],
+                         'k': ['p', 'q'] * 3, 'v': np.arange(6.)})
+    ax = gs.scatter_plot_3d(data, 'a', 'b', 'c', cat='k')
+    assert {tuple(p.get_facecolor()[0][:3]) for p in ax.collections} == {(0.15, 0.15, 0.15)}
+    legend = ax.get_legend()
+    sizes = {t.get_fontsize() for t in legend.get_texts()} | {legend.get_title().get_fontsize()}
+    assert len(sizes) == 1
+    assert sizes == {ax.xaxis.get_ticklabels()[0].get_size()}
+    # with a colour the points keep it
+    ax = gs.scatter_plot_3d(data, 'a', 'b', 'c', cat='k', c='v')
+    assert len({tuple(p.get_facecolor()[0][:3]) for p in ax.collections}) > 1
+    plt.close('all')
+
+
+def test_scatter_plot_3d_colour_bar_is_close_to_the_plot():
+    data = pd.DataFrame({'a': np.arange(6.), 'b': np.arange(6.) ** 2, 'c': np.arange(6.)[::-1], 'v': np.arange(6.)})
+    ax = gs.scatter_plot_3d(data, 'a', 'b', 'c', c='v')
+    ax.figure.canvas.draw()
+    bar = ax.figure.axes[-1]
+    assert bar.get_position().x0 - ax.get_position().x1 < 0.1
+    plt.close('all')
+
+
+def test_scatter_plot_3d_legend_shows_the_colour_given_in_c():
+    data = pd.DataFrame({'a': np.arange(6.), 'b': np.arange(6.) ** 2, 'c': np.arange(6.)[::-1], 'k': ['p', 'q'] * 3})
+    ax = gs.scatter_plot_3d(data, 'a', 'b', 'c', cat='k', c='red')
+    assert {h.get_markerfacecolor() for h in ax.get_legend().legend_handles} == {'red'}
+    plt.close('all')
+
+
+def test_scatter_plot_3d_several_data_sets():
+    """A list of data sets gives each its own colour and legend entry, in the order given."""
+    first, second = _scatter_3d_data(), _scatter_3d_data().assign(a=lambda d: d['a'] + 10)
+    ax = gs.scatter_plot_3d([second, first], 'a', 'b', 'c', labels=['Zeta', 'Alpha'])
+    assert [t.get_text() for t in ax.get_legend().get_texts()] == ['Zeta', 'Alpha']  # not alphabetical
+    assert ax.get_legend().get_title().get_text() == ''
+    assert len(ax.collections) == 2
+    colours = [tuple(c.get_facecolor()[0][:3]) for c in ax.collections]
+    assert colours[0] != colours[1]
+    assert [len(c._offsets3d[0]) for c in ax.collections] == [5, 5]  # the row with a NaN is left out of each
+    plt.close('all')
+    ax = gs.scatter_plot_3d([first, second], 'a', 'b', 'c')
+    assert [t.get_text() for t in ax.get_legend().get_texts()] == ['Data 1', 'Data 2']
+    plt.close('all')
+    ax = gs.scatter_plot_3d([first, second], 'a', 'b', 'c', cat_as='both')  # colour and shape
+    assert len({c.get_paths()[0].vertices.tobytes() for c in ax.collections}) == 2
+    plt.close('all')
+
+
+def test_scatter_plot_3d_several_data_sets_errors_leave_no_figure():
+    plt.close('all')
+    first = _scatter_3d_data()
+    with pytest.raises(ValueError, match='cannot be used with a list'):
+        gs.scatter_plot_3d([first, first], 'a', 'b', 'c', cat='a')
+    with pytest.raises(ValueError, match='one name for each'):
+        gs.scatter_plot_3d([first, first], 'a', 'b', 'c', labels=['only one'])
+    with pytest.raises(ValueError, match='every data set'):
+        gs.scatter_plot_3d([first, first.drop(columns='b')], 'a', 'b', 'c')
+    with pytest.raises(ValueError, match='must hold'):
+        gs.scatter_plot_3d([first, 3], 'a', 'b', 'c')
+    with pytest.raises(ValueError, match='different for each'):
+        gs.scatter_plot_3d([first, first], 'a', 'b', 'c', labels=['x', 'x'])
+    nothing = first.assign(a=np.nan)  # no row is left once the NaN are dropped
+    with pytest.raises(ValueError, match="'Data 2' has no row"):
+        gs.scatter_plot_3d([first, nothing, first], 'a', 'b', 'c')
+    assert len(plt.get_fignums()) == 0
+
+
+def test_scatter_plot_3d_axes_options():
+    """Ticks, font size, limits and the colour of the walls; drop lines go down to the lower z limit."""
+    from mpl_toolkits.mplot3d.art3d import Line3DCollection
+    data = _scatter_3d_data()
+    ax = gs.scatter_plot_3d(data, 'a', 'b', 'c', ticks=7, fontsize={'label': 14, 'tick': 8}, xlim=(-1, 9),
+                            ylim=(-2, 20), zlim=(-5, 10), background='white', drop_lines=True)
+    ax.figure.canvas.draw()
+    assert (ax.get_xlim(), ax.get_ylim(), ax.get_zlim()) == ((-1, 9), (-2, 20), (-5, 10))
+    for axis in (ax.xaxis, ax.yaxis, ax.zaxis):
+        assert axis.get_major_ticks()[0].tick1line.get_markersize() == 7
+        assert axis.label.get_fontsize() == 14
+        assert axis.get_major_ticks()[0].label1.get_fontsize() == 8
+        assert tuple(axis.pane.get_facecolor()) == (1.0, 1.0, 1.0, 1.0)
+    lines = [c for c in ax.collections if isinstance(c, Line3DCollection)]
+    assert {s[0][2] for s in lines[0]._segments3d} == {-5}
+    with pytest.raises(ValueError, match='zlim must be'):
+        gs.scatter_plot_3d(data, 'a', 'b', 'c', zlim=(1,))
+    plt.close('all')
+
+
+def test_scatter_plot_3d_log_axes():
+    """A log axis shows the log10 of the values with the values as tick labels; limits are given as values."""
+    plt.close('all')
+    data = pd.DataFrame({'a': [0.1, 1., 10., 100.], 'b': [1., 2., 3., 4.], 'c': [1., 10., 100., 1000.]})
+    ax = gs.scatter_plot_3d(data, 'a', 'b', 'c', logx=True, logz=True, xlim=(0.01, 1000))
+    ax.figure.canvas.draw()
+    np.testing.assert_allclose(ax.get_xlim(), (-2, 3))
+    np.testing.assert_allclose(sorted(ax.collections[0]._offsets3d[0]), np.log10(data['a']))  # the points are log10
+    np.testing.assert_allclose(sorted(ax.collections[0]._offsets3d[1]), data['b'])  # b is not
+    assert [t.get_text() for t in ax.xaxis.get_ticklabels()] == ['0.01', '0.1', '1', '10', '100', '1000']
+    assert [t.get_text() for t in ax.zaxis.get_ticklabels()] == ['1', '10', '100', '1000']  # a range of over 3 decades
+    assert '.' in ''.join(t.get_text() for t in ax.yaxis.get_ticklabels())  # the other axis is as before
+    plt.close('all')
+    ax = gs.scatter_plot_3d(data, 'a', 'b', 'c', logx=True, stat_blk=['mean'])
+    assert ax.texts[0].get_text() == 'Mean (x, y, z) = %.3g, %.3g, %.3g' % tuple(data[['a', 'b', 'c']].mean())  # not of the logs
+    plt.close('all')
+    with pytest.raises(ValueError, match="log scale of 'a' needs values above zero"):
+        gs.scatter_plot_3d(data.assign(a=[0., 1, 2, 3]), 'a', 'b', 'c', logx=True)
+    with pytest.raises(ValueError, match='lower limit of a log scale'):
+        gs.scatter_plot_3d(data, 'a', 'b', 'c', logx=True, xlim=(0, 10))
+    assert len(plt.get_fignums()) == 0
+
+
+def test_scatter_plot_3d_stat_blk_chooses_the_statistics():
+    """No statistics by default; all, minimal or a list write them in the corner, one block for each data set."""
+    plt.close('all')
+    data = _scatter_3d_data().dropna()
+    assert len(gs.scatter_plot_3d(data, 'a', 'b', 'c').texts) == 0
+    lines = lambda **kw: [t.get_text().split('\n') for t in gs.scatter_plot_3d(data, 'a', 'b', 'c', **kw).texts]
+    (all_lines,) = lines(stat_blk='all')
+    assert [l.split(' =')[0] for l in all_lines] == ['n', r'$\rho$ (xy, xz, yz)', 'Mean (x, y, z)', 'Var (x, y, z)']
+    assert all_lines[0] == 'n = %d' % len(data)
+    assert all_lines[2] == 'Mean (x, y, z) = %.3g, %.3g, %.3g' % tuple(data[['a', 'b', 'c']].mean())
+    (minimal,) = lines(stat_blk='minimal')
+    assert len(minimal) == 1 and minimal[0].startswith(r'$\rho$')
+    (named,) = lines(stat_blk=['var', 'ndat'])
+    assert [l.split(' =')[0] for l in named] == ['n', 'Var (x, y, z)']
+    assert lines(stat_blk='none') == [] and lines(stat_blk=False) == []
+    plt.close('all')
+    numbers = data[['a', 'b', 'c']]
+    ax = gs.scatter_plot_3d([numbers, numbers + 3], 'a', 'b', 'c', stat_blk='minimal', labels=['P', 'Q'])
+    assert len(ax.texts) == 2 and ax.texts[0].get_color() != ax.texts[1].get_color()
+    assert ax.texts[1].xyann[1] < ax.texts[0].xyann[1] == 0  # the second block is under the first
+    plt.close('all')
+    with pytest.raises(ValueError, match="'median' is not a valid stat_blk"):
+        gs.scatter_plot_3d(data, 'a', 'b', 'c', stat_blk=['median'])
+    assert len(plt.get_fignums()) == 0
+
+
+def test_scatter_plot_3d_log_ticks_for_a_short_range():
+    """A range of less than three decades gets ticks at 1, 2 and 5 times the powers of ten."""
+    from pygeostat.plotting.scatter_plot_3d import _log_ticks
+    positions, labels = _log_ticks(np.log10(0.8), np.log10(60))
+    assert labels == ['1', '2', '5', '10', '20', '50']
+    np.testing.assert_allclose(positions, np.log10([1, 2, 5, 10, 20, 50]))
+    assert _log_ticks(np.log10(1.1), np.log10(3.9))[1] == ['2', '3']
+
+
+def test_scatter_plot_3d_log_axis_of_a_very_narrow_range_still_has_ticks():
+    """A range with no 1, 2 or 5 times a power of ten in it is labelled at its two ends."""
+    plt.close('all')
+    data = pd.DataFrame({'a': [1.01, 1.015, 1.02], 'b': [1., 2., 3.], 'c': [1., 2., 3.]})
+    ax = gs.scatter_plot_3d(data, 'a', 'b', 'c', logx=True)
+    ax.figure.canvas.draw()
+    labels = [t.get_text() for t in ax.xaxis.get_ticklabels()]
+    assert len(labels) == 2 and 1.0 <= float(labels[0]) <= 1.02 and 1.0 <= float(labels[1]) <= 1.03
+    plt.close('all')
+
+
+def _secondary_twin(ax):
+    return [a for a in ax.figure.axes if a is not ax and a.get_shared_x_axes().joined(a, ax)][0]
+
+
+def test_secondary_axis_plot_lines_on_each_axis():
+    """The lines of y are on the left axis, the lines of y2 on the right one, which is ax.twin."""
+    plt.close('all')
+    x = np.arange(5.)
+    ax = gs.secondary_axis_plot(x, [x, x ** 2], 10 * x + 1, labels=['a', 'b'], labels2=['c'], xlabel='X',
+                                ylabel='Left', ylabel2='Right')
+    twin = _secondary_twin(ax)
+    assert ax.twin is twin
+    assert len(ax.get_lines()) == 2 and len(twin.get_lines()) == 1
+    np.testing.assert_allclose(ax.get_lines()[1].get_ydata(), x ** 2)
+    np.testing.assert_allclose(twin.get_lines()[0].get_ydata(), 10 * x + 1)
+    assert (ax.get_xlabel(), ax.get_ylabel(), twin.get_ylabel()) == ('X', 'Left', 'Right')
+    assert [t.get_text() for t in ax.get_legend().get_texts()] == ['a', 'b', 'c']
+    # the right axis is dashed and takes the next colours of the cycle by default
+    assert twin.get_lines()[0].get_linestyle() == '--' and ax.get_lines()[0].get_linestyle() == '-'
+    assert twin.get_lines()[0].get_color() == 'C2'
+    plt.close('all')
+
+
+def test_secondary_axis_plot_table_input_and_default_labels():
+    """A table gives a line for each column, named by the column; arrays are numbered, left lines first."""
+    plt.close('all')
+    x = np.arange(4.)
+    ax = gs.secondary_axis_plot(x, pd.DataFrame({'p': x, 'q': 2 * x}), np.column_stack([x, x]))
+    assert [t.get_text() for t in ax.get_legend().get_texts()] == ['p', 'q', 'Line 3', 'Line 4']
+    plt.close('all')
+    ax = gs.secondary_axis_plot(x, pd.Series(x, name='only'), x + 1)
+    assert [t.get_text() for t in ax.get_legend().get_texts()] == ['only', 'Line 2']
+    plt.close('all')
+    assert gs.secondary_axis_plot(x, x, x + 1, legend=False).get_legend() is None
+    plt.close('all')
+
+
+def test_secondary_axis_plot_styles_limits_and_axis_colours():
+    plt.close('all')
+    x = np.arange(5.)
+    ax = gs.secondary_axis_plot(x, x, x + 5, colors=['r'], colors2=['b'], ls='-.', ls2=':', lw=[3, 4], alpha=0.5,
+                                ylim=(-1, 9), ylim2=(0, 20), xlim=(0, 3), axis_colors='line')
+    twin = _secondary_twin(ax)
+    left, right = ax.get_lines()[0], twin.get_lines()[0]
+    assert (left.get_color(), right.get_color()) == ('r', 'b')
+    assert (left.get_linestyle(), right.get_linestyle()) == ('-.', ':')
+    assert (left.get_linewidth(), right.get_linewidth(), left.get_alpha()) == (3, 3, 0.5)
+    assert ax.get_ylim() == (-1, 9) and twin.get_ylim() == (0, 20) and ax.get_xlim() == (0, 3)
+    assert ax.yaxis.label.get_color() == 'r' and twin.yaxis.label.get_color() == 'b'
+    assert tuple(ax.spines['left'].get_edgecolor()) == (1.0, 0.0, 0.0, 1.0) and tuple(twin.spines['right'].get_edgecolor()) == (0.0, 0.0, 1.0, 1.0)
+    plt.close('all')
+
+
+def test_secondary_axis_plot_zeros_line_up_unless_told_not_to():
+    plt.close('all')
+    x = np.arange(5.)
+    ax = gs.secondary_axis_plot(x, x - 2, 10 * x)
+    (lo_l, hi_l), (lo_r, hi_r) = ax.get_ylim(), _secondary_twin(ax).get_ylim()
+    np.testing.assert_allclose(-lo_l / (hi_l - lo_l), -lo_r / (hi_r - lo_r))  # zero at the same height
+    plt.close('all')
+    ax = gs.secondary_axis_plot(x, x - 2, 10 * x, align_zeros=False)
+    (lo_l, hi_l), (lo_r, hi_r) = ax.get_ylim(), _secondary_twin(ax).get_ylim()
+    assert not np.isclose(-lo_l / (hi_l - lo_l), -lo_r / (hi_r - lo_r))
+    plt.close('all')
+
+
+def test_secondary_axis_plot_bands_and_axes_options():
+    plt.close('all')
+    x = np.arange(4.)
+    ax = gs.secondary_axis_plot(x, x, x, fill=(x - 1, x + 1), fill_label='Range', ticks=6, fontsize={'label': 14},
+                                ylabel='L', ylabel2='R', background='lightgrey', logx=False)
+    ax.figure.canvas.draw()
+    assert len(ax.collections) == 1 and len(_secondary_twin(ax).collections) == 0
+    assert [t.get_text() for t in ax.get_legend().get_texts()][-1] == 'Range'
+    assert ax.yaxis.get_major_ticks()[0].tick1line.get_markersize() == 6
+    assert _secondary_twin(ax).yaxis.get_major_ticks()[0].tick2line.get_markersize() == 6
+    assert ax.yaxis.label.get_fontsize() == 14 and _secondary_twin(ax).yaxis.label.get_fontsize() == 14
+    assert tuple(ax.get_facecolor()[:3]) == (0.8274509803921568,) * 3
+    plt.close('all')
+
+
+def test_secondary_axis_plot_errors_leave_no_figure():
+    plt.close('all')
+    x = np.arange(4.)
+    for kwargs, message in (({'y': x[:3]}, 'one value for each of the 4'), ({'y2': []}, 'no line|`y2`'),
+                            ({'labels': ['a', 'b']}, 'one entry for each line'),
+                            ({'colors': ['r', 'g']}, 'one color for each line'),
+                            ({'axis_colors': 'line', 'y': [x, x]}, "axis_colors='line' is for one line"),
+                            ({'axis_colors': ('r',)}, 'pair'), ({'ylim': (2, 1)}, 'ylim must be'),
+                            ({'ylim2': (1, 2, 3)}, 'ylim2 must be'), ({'lw': [1, 2], 'y': [x, x, x]}, 'one entry'),
+                            ({'fill': (x, x[:2])}, 'fill must be')):
+        args = dict(x=x, y=x, y2=x + 1)
+        args.update(kwargs)
+        with pytest.raises(ValueError, match=message):
+            gs.secondary_axis_plot(**args)
+    assert len(plt.get_fignums()) == 0
+
+
+def test_secondary_axis_plot_band_colour_and_legend_arguments():
+    """fill_color, fill_alpha and legend_kws replace the values that were fixed in the code; the defaults are unchanged."""
+    plt.close('all')
+    x = np.arange(5.)
+    ax = gs.secondary_axis_plot(x, x, 2 * x, fill=(x - 1, x + 1), fill_label='Band', legend=True)
+    assert tuple(np.round(ax.collections[0].get_facecolor()[0], 2)) == (0.5, 0.5, 0.5, 0.35)
+    assert not ax.get_legend().get_frame_on() and ax.get_legend().get_title().get_text() == ''
+    plt.close('all')
+    ax = gs.secondary_axis_plot(x, x, 2 * x, fill=(x - 1, x + 1), fill_label='Band', legend=True, fill_color='r',
+                                fill_alpha=0.6, legend_kws=dict(frameon=True, title='Lines'))
+    assert tuple(np.round(ax.collections[0].get_facecolor()[0], 2)) == (1.0, 0.0, 0.0, 0.6)
+    assert tuple(np.round(ax.get_legend().legend_handles[-1].get_facecolor(), 2)) == (1.0, 0.0, 0.0, 0.6)
+    assert ax.get_legend().get_frame_on() and ax.get_legend().get_title().get_text() == 'Lines'
+    plt.close('all')
+
+
+def test_grade_tonnage_plot_line_styles_label_average_band_and_legend_arguments():
+    """ls, ls2, ylabel2, average_color, average_lw, fill_color, fill_alpha and legend_kws replace the values that were
+    fixed in the code; the defaults are unchanged."""
+    plt.close('all')
+    data = pd.DataFrame({'data': [1., 2., 3.], 'a': [1., 1., 1.], 'b': [3., 3., 3.]})
+    base = dict(labels=['Data', 'A', None], realizations=[1, 2], average=True, band=(0.05, 0.95), cut_range=(1., 3.),
+                ncut=3)
+    ax = gs.grade_tonnage_plot(data, **base)
+    lines, grade_lines, twin = _gt_curves(ax)
+    assert (lines[0].get_linestyle(), grade_lines[0].get_linestyle()) == ('--', '-')
+    assert (lines[-1].get_color(), lines[-1].get_linewidth()) == ('k', 2)
+    assert twin.get_ylabel() == 'Mean Grade Above Cutoff'
+    assert tuple(np.round(ax.collections[0].get_facecolor()[0], 2)) == (0.5, 0.5, 0.5, 0.35)
+    assert not ax.get_legend().get_frame_on()
+    plt.close('all')
+    ax = gs.grade_tonnage_plot(data, ls=':', ls2='-.', average_color='r', average_lw=3, ylabel2='Grade (%)',
+                               fill_color='b', fill_alpha=0.5, legend_kws=dict(frameon=True), **base)
+    lines, grade_lines, twin = _gt_curves(ax)
+    assert (lines[0].get_linestyle(), grade_lines[0].get_linestyle()) == (':', '-.')
+    assert (lines[-1].get_color(), lines[-1].get_linewidth(), grade_lines[-1].get_linestyle()) == ('r', 3, '-.')
+    assert twin.get_ylabel() == 'Grade (%)'
+    assert tuple(np.round(ax.collections[0].get_facecolor()[0], 2)) == (0.0, 0.0, 1.0, 0.5)
+    assert ax.get_legend().get_frame_on()
+    assert [h.get_linestyle() for h in ax.get_legend().legend_handles[:2]] == [':', ':']  # the tonnage of Data and A
+    plt.close('all')
+
+
+def test_swath_plot_label_bar_width_spacing_and_margin_arguments():
+    """label_kws, bar_width, hspace and label_margin replace the values that were fixed in the code; the defaults are
+    unchanged."""
+    plt.close('all')
+    kwargs = dict(x='x', y='y', z='z', nbins=2)
+    ax = gs.swath_plot(_swath_data(), ['a', 'b'], orient='x', **kwargs)
+    bars = _swath_twin(ax).patches[0].get_width()
+    assert {(t.get_fontweight(), t.get_fontsize() == ax.yaxis.get_ticklabels()[0].get_size()) for t in ax.texts} == {('bold', True)}
+    assert ax.margins()[1] == 0.16
+    assert gs.swath_plot(_swath_data(), ['a', 'b'], orient=['x', 'y'], **kwargs)[0].figure.subplotpars.hspace == 0.35
+    plt.close('all')
+    ax = gs.swath_plot(_swath_data(), ['a', 'b'], orient='x', bar_width=0.2, label_margin=0.3,
+                       label_kws=dict(fontweight='normal', fontsize=9), **kwargs)
+    assert _swath_twin(ax).patches[0].get_width() == pytest.approx(bars * 0.2 / 0.08)
+    assert {(t.get_fontweight(), t.get_fontsize()) for t in ax.texts} == {('normal', 9)}
+    assert ax.margins()[1] == 0.3
+    plt.close('all')
+    axes = gs.swath_plot(_swath_data(), ['a', 'b'], orient=['x', 'y'], hspace=0.6, **kwargs)
+    assert axes[0].figure.subplotpars.hspace == 0.6
+    plt.close('all')
+
+
+def test_cross_plot_alpha_legend_45_line_and_statistics_box_arguments():
+    """alpha, legend_kws, line45_kws and stat_bbox replace the values that were fixed in the code; the defaults are
+    unchanged."""
+    plt.close('all')
+    x, y, x2, y2 = _two_sets()
+    ax = gs.cross_plot(x, y, x2=x2, y2=y2, line45=True)
+    line = [l for l in ax.lines if l.get_linestyle() == '--'][0]
+    assert (line.get_color(), line.get_linewidth(), line.get_zorder()) == ('k', 1, 1)
+    assert [c.get_alpha() for c in ax.collections] == [0.6, 0.6] and not ax.get_legend().get_frame_on()
+    assert gs.cross_plot(x, y).texts[0].get_bbox_patch().get_facecolor() == (1.0, 1.0, 1.0, 0.75)
+    plt.close('all')
+    ax = gs.cross_plot(x, y, x2=x2, y2=y2, line45=True, alpha=0.3, legend_kws=dict(frameon=True),
+                       line45_kws=dict(color='r', lw=3))
+    line = [l for l in ax.lines if l.get_linestyle() == '--'][0]
+    assert (line.get_color(), line.get_linewidth(), line.get_zorder()) == ('r', 3, 1)
+    assert [c.get_alpha() for c in ax.collections] == [0.3, 0.3] and ax.get_legend().get_frame_on()
+    # the opacity of the points does not change the outlines of the histograms
+    assert {p.get_alpha() for p in ax.histx.patches + ax.histy.patches} == {None}
+    assert gs.cross_plot(x, y, stat_bbox=dict(facecolor='yellow')).texts[0].get_bbox_patch().get_facecolor() == (1.0, 1.0, 0.0, 0.75)
+    plt.close('all')
+
+
+def test_scatter_plot_3d_edge_drop_line_colourbar_legend_statistics_and_tick_arguments():
+    """edge_lw, drop_kws, cbar_kws, legend_kws, stat_xy and nticks replace the values that were fixed in the code; the
+    defaults are unchanged."""
+    from mpl_toolkits.mplot3d.art3d import Line3DCollection
+    plt.close('all')
+    data = _scatter_3d_data().dropna()
+    kwargs = dict(c='d', cat='k', drop_lines=True, stat_blk='minimal')
+    ax = gs.scatter_plot_3d(data, 'a', 'b', 'c', **kwargs)
+    drop = [c for c in ax.collections if isinstance(c, Line3DCollection)][0]
+    assert drop.get_linewidths()[0] == 0.4 and ax.collections[0].get_linewidths()[0] == 0.4
+    assert not ax.get_legend().get_frame_on() and ax.texts[0].xy == (0.98, 0.98)
+    bar_height = ax.figure.axes[-1].get_position().height
+    default_ticks = len(ax.get_xticks())
+    plt.close('all')
+    ax = gs.scatter_plot_3d(data, 'a', 'b', 'c', edge_lw=1.5, drop_kws=dict(linewidths=2), cbar_kws=dict(shrink=1.0),
+                            legend_kws=dict(frameon=True), stat_xy=(0.5, 0.9), nticks=2, **kwargs)
+    drop = [c for c in ax.collections if isinstance(c, Line3DCollection)][0]
+    assert drop.get_linewidths()[0] == 2 and ax.collections[0].get_linewidths()[0] == 1.5
+    assert ax.get_legend().get_frame_on() and ax.texts[0].xy == (0.5, 0.9)
+    assert ax.figure.axes[-1].get_position().height > bar_height
+    assert len(ax.get_xticks()) < default_ticks
     plt.close('all')
