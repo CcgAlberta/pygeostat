@@ -1256,6 +1256,10 @@ def test_set_axis_ticks(grid3d):
     with pytest.raises(ValueError, match='No tick spacing'):
         viewer.set_axis_ticks(xy=1e-9)
     assert viewer._tick_spacing == (20, None)
+    for no_round_multiple in (525, 37.5, 7):       # 3 or 7 is a factor: no 1, 2, 2.5 or 5 times a power of 10 is a multiple
+        with pytest.raises(ValueError, match='No tick spacing'):
+            viewer.set_axis_ticks(xy=no_round_multiple)
+    assert viewer._tick_spacing == (20, None)
 
 
 def test_view_without_a_ruler_does_not_add_one(grid3d):

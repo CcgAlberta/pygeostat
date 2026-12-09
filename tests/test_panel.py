@@ -404,7 +404,7 @@ def test_panel_tick_spacing_can_be_typed(viewer):
     set_spacing('z', ' 0.5 ')
     assert viewer._tick_spacing == (25.0, 0.5) and state.message == ''
     assert (state.tick_spacing_xy, state.tick_spacing_z) == (25.0, 0.5)
-    for bad in ('abc', '0', '-5', 'nan', 'inf', '1e-9'):
+    for bad in ('abc', '0', '-5', 'nan', 'inf', '1e-9', '525'):
         set_spacing('xy', bad)
         assert viewer._tick_spacing == (25.0, 0.5) and state.message != '', bad
         assert state.tick_spacing_xy == 25.0, bad

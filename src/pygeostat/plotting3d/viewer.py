@@ -1290,7 +1290,7 @@ def _chosen_step(lo, hi, chosen):
 	from pyvista.plotting.cube_axes_actor import make_axis_labels
 	power = int(np.floor(np.log10(chosen)))
 	for step in (f * 10.0 ** p for p in range(power, power + 7) for f in (1, 2, 2.5, 5)):
-		if step < chosen or not np.isclose(step / chosen, round(step / chosen)):
+		if step < chosen or not np.isclose(step / chosen, round(step / chosen), rtol=0, atol=1e-9):
 			continue
 		lo_s, hi_s, n = _snap(lo, hi, step)
 		labels = make_axis_labels(vmin=lo_s, vmax=hi_s, n=n, fmt='%.6f')
