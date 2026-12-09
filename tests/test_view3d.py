@@ -1955,3 +1955,131 @@ def test_camera_carries_the_shift_of_the_window(grid3d):
     del camera['window_center']
     viewer.set_camera(camera)
     assert viewer.plotter.camera.GetWindowCenter() == (0.0, 0.0)
+
+
+@pytest.fixture
+def two_scenes(grid3d):
+    """A block model and a set of estimates, each in a scene of its own."""
+    data, griddef = grid3d
+    blocks = gs.view3d(data, 'value', griddef=griddef, label='Blocks', viewer=gs.Viewer(off_screen=True))
+    points = gs.view3d(gs.ExampleData('3d_estimate'), 'Estimate', label='Estimates', viewer=gs.Viewer(off_screen=True))
+    return blocks, points
+
+
+def test_viewer_grid_titles_and_shape(two_scenes):
+    """The scenes fill one row unless a shape is given, and the titles are the layers' labels unless given."""
+    blocks, points = two_scenes
+    grid = gs.ViewerGrid([blocks, points])
+    assert grid.shape == (1, 2) and grid.titles == ['Blocks', 'Estimates'] and grid.viewers == [blocks, points]
+    grid = gs.ViewerGrid([blocks, points, blocks], shape=(2, 2), titles=['a', 'b', 'c'])
+    assert grid.shape == (2, 2) and grid.titles == ['a', 'b', 'c']
+
+
+def test_viewer_grid_save_screenshot(two_scenes, tmp_path):
+    """One picture holds the scenes side by side, one cell of the window size each, and a spare cell stays white."""
+    import matplotlib.image as mpimg
+    blocks, points = two_scenes
+    file = tmp_path / 'compare.png'
+    gs.ViewerGrid([blocks, points]).save_screenshot(file)
+    picture = mpimg.imread(file)
+    height, width = blocks.plotter.screenshot(return_img=True).shape[:2]
+    assert picture.shape[1] == 2 * width and picture.shape[0] == height + 40
+    left, right = picture[:, :width, :3], picture[:, width:, :3]
+    assert (left < 1).any() and (right < 1).any() and not np.array_equal(left, right)
+    spare = tmp_path / 'spare.png'
+    gs.ViewerGrid([blocks, points, blocks], shape=(2, 2)).save_screenshot(spare)
+    picture = mpimg.imread(spare)
+    assert picture.shape[:2] == (2 * (height + 40), 2 * width)
+    assert (picture[height + 40:, width:, :3] == 1).all()
+
+
+def test_viewer_grid_draws_the_titles_and_sizes_cells_by_the_largest_window(two_scenes, tmp_path):
+    """A title is drawn in the strip above its scene (an empty title leaves the strip white), and scenes
+    with different windows share cells of the largest size."""
+    import matplotlib.image as mpimg
+    blocks, points = two_scenes
+    points.plotter.window_size = (600, 400)
+    height, width = 768, 1024
+    titled, untitled = tmp_path / 'titled.png', tmp_path / 'untitled.png'
+    gs.ViewerGrid([blocks, points]).save_screenshot(titled)
+    gs.ViewerGrid([blocks, points], titles=['', '']).save_screenshot(untitled)
+    with_titles, without_titles = mpimg.imread(titled), mpimg.imread(untitled)
+    assert with_titles.shape[:2] == without_titles.shape[:2] == (height + 40, 2 * width)
+    for cell in (slice(0, width), slice(width, 2 * width)):
+        assert not np.array_equal(with_titles[:100, cell], without_titles[:100, cell])
+    assert (without_titles[:40, :, :3] == 1).all()
+
+
+def _view_of(plotter):
+    """Viewing direction, distance in scene widths and up direction of a plotter's camera."""
+    camera = plotter.camera
+    offset = np.array(camera.position) - np.array(camera.focal_point)
+    bounds = np.array(plotter.bounds).reshape(3, 2)
+    width = np.linalg.norm(bounds[:, 1] - bounds[:, 0])
+    return offset / np.linalg.norm(offset), np.linalg.norm(offset) / width, np.array(camera.up)
+
+
+def test_viewer_grid_link_cameras(two_scenes):
+    """Letting go of the mouse after turning one scene turns the others the same way, whatever their
+    coordinates: the same direction, up and distance in scene widths, about each scene's own centre."""
+    blocks, points = two_scenes
+    third = gs.view3d(gs.ExampleData('3d_estimate'), 'Estimate', viewer=gs.Viewer(off_screen=True))
+    before = _view_of(points.plotter)
+    blocks.plotter.camera.azimuth = 50                     # not linked yet: nothing follows
+    blocks.plotter.iren.interactor.InvokeEvent('EndInteractionEvent')
+    assert all(np.allclose(a, b) for a, b in zip(_view_of(points.plotter), before))
+    gs.ViewerGrid([blocks, points, third]).link_cameras()
+    blocks.plotter.camera.zoom(1.5)
+    blocks.plotter.camera.roll = 30                        # tilts the up direction
+    blocks.plotter.camera.parallel_projection = True
+    blocks.plotter.camera.parallel_scale = 7.0
+    blocks.plotter.camera.view_angle = 45.0
+    blocks.plotter.iren.interactor.InvokeEvent('EndInteractionEvent')
+    expected = _view_of(blocks.plotter)
+    assert not np.allclose(expected[2], (0, 0, 1))
+    for other in (points, third):
+        assert all(np.allclose(a, b) for a, b in zip(_view_of(other.plotter), expected))
+        assert other.plotter.camera.parallel_projection and other.plotter.camera.view_angle == 45.0
+        widths = [np.linalg.norm(np.diff(np.array(v.plotter.bounds).reshape(3, 2), axis=1)) for v in (blocks, other)]
+        assert other.plotter.camera.parallel_scale == pytest.approx(7.0 * widths[1] / widths[0])
+        centre = np.array(other.plotter.bounds).reshape(3, 2).mean(axis=1)
+        np.testing.assert_allclose(other.plotter.camera.focal_point, centre)
+    points.plotter.camera.elevation = 30                   # and the other way round
+    points.plotter.iren.interactor.InvokeEvent('EndInteractionEvent')
+    assert all(np.allclose(a, b) for a, b in zip(_view_of(blocks.plotter), _view_of(points.plotter)))
+
+
+def test_viewer_grid_link_cameras_once_and_not_to_a_scene_without_width(two_scenes, monkeypatch):
+    """Linking twice copies once per event, and a scene of one sample (no width) keeps its camera."""
+    import pygeostat.plotting3d.viewergrid as viewergrid
+    blocks, points = two_scenes
+    sample = gs.view3d(pd.DataFrame({'x': [5.0], 'y': [5.0], 'z': [5.0], 'v': [1.0]}), 'v', x='x', y='y', z='z',
+                       viewer=gs.Viewer(off_screen=True))
+    camera_before = sample.plotter.camera.position
+    grid = gs.ViewerGrid([blocks, points, sample])
+    grid.link_cameras()
+    grid.link_cameras()
+    copies = []
+    copy = viewergrid._copy_camera
+    monkeypatch.setattr(viewergrid, '_copy_camera', lambda source, target: (copies.append(1), copy(source, target)))
+    blocks.plotter.camera.azimuth = 50
+    blocks.plotter.iren.interactor.InvokeEvent('EndInteractionEvent')
+    assert len(copies) == 2                                # to the two other scenes, once each
+    assert sample.plotter.camera.position == camera_before
+
+
+def test_viewer_grid_errors(two_scenes):
+    """A grid needs scenes, with room in the shape and one title each."""
+    blocks, points = two_scenes
+    with pytest.raises(ValueError, match='at least one'):
+        gs.ViewerGrid([])
+    with pytest.raises(ValueError, match='Viewer objects'):
+        gs.ViewerGrid([blocks, 'points'])
+    with pytest.raises(ValueError, match='no room'):
+        gs.ViewerGrid([blocks, points, blocks], shape=(1, 2))
+    assert gs.ViewerGrid([blocks, points], shape=(np.int64(1), np.int64(2))).shape == (1, 2)
+    for shape in ((2,), (0, 2), (1.5, 2), (True, 2)):
+        with pytest.raises(ValueError, match='whole numbers'):
+            gs.ViewerGrid([blocks], shape=shape)
+    with pytest.raises(ValueError, match='one title'):
+        gs.ViewerGrid([blocks, points], titles=['only one'])
