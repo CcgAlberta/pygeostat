@@ -55,12 +55,14 @@ class Panel:
 	Parameters:
 		viewer (gs.Viewer): the scene to control
 		views_folder (str): folder of the saved views, see :meth:`Viewer.panel() <pygeostat.plotting3d.viewer.Viewer.panel>`
+		grid (gs.ViewerGrid): the scenes of a grid. The page then shows all of them in the grid's shape and the
+			controls act on one at a time, chosen in the page (``viewer`` is the first one)
 
 	Attributes:
 		layout: the page. A panel shows itself when it is the last line of a notebook cell
 	"""
 
-	def __init__(self, viewer, views_folder='views'):
+	def __init__(self, viewer, views_folder='views', grid=None):
 		import uuid
 		try:
 			from trame.app import get_server
@@ -70,15 +72,16 @@ class Panel:
 		except ImportError:
 			raise ImportError('The layer panel requires trame: pip install "pygeostat[view3d-panel]"') from None
 		self.viewer = viewer
+		self.grid = grid
+		self.viewers = [viewer] if grid is None else list(grid.viewers)
 		self.views_folder = views_folder
-		# The range of the tube radius slider of each drill hole layer, from the radius it first had
-		self._radius_ranges = {}
+		# For each viewer: the range of the tube radius slider of each drill hole layer, from the radius it
+		# first had, and the lowest value typed for the threshold of each layer, kept while the threshold is off
+		self._caches = {id(v): {'radius_ranges': {}, 'typed_min': {}} for v in self.viewers}
 		# The preview bar of each colormap offered, made once
 		self._gradients = {}
 		# Set while a button changes the scene in several steps, so the page is sent only the result
 		self._paused = False
-		# The lowest value typed for the threshold of each layer, kept while the threshold is off
-		self._typed_min = {}
 		# A new name each time: get_server caches by name, so a fixed one would share state
 		self.server = get_server('pygeostat_{}'.format(uuid.uuid4().hex[:8]), client_type='vue3')
 		self.state = self.server.state
@@ -91,13 +94,19 @@ class Panel:
 		# trame_pyvista keeps one viewer per plotter, tied to the server it was made with, so one
 		# left from an earlier panel of this viewer would draw on that panel's server
 		import trame_pyvista.ui
-		trame_pyvista.ui._VIEWERS.pop(viewer.plotter._id_name, None)
-		self._view = get_viewer(viewer.plotter, server=self.server)
+		self._views = []
+		for each in self.viewers:
+			trame_pyvista.ui._VIEWERS.pop(each.plotter._id_name, None)
+			self._views.append(get_viewer(each.plotter, server=self.server))
+		self.state.grid_view = 0
+		self.state.grid_views = [] if grid is None else [{'title': title or 'View {}'.format(number + 1), 'value': number}
+														 for number, title in enumerate(grid.titles)]
 		self.refresh()
 		self._enable_picking()
 		self.state.change(*['slicer_origin_{}'.format(i) for i in range(3)],
 						  *['slicer_normal_{}'.format(i) for i in range(3)], 'slicer_tolerance')(
 			self._on_slicer_sliders)
+		self.state.change('grid_view')(self._on_grid_view)
 		self.state.change('vertical_exaggeration')(self._on_vertical_exaggeration)
 		self.state.change('background')(self._on_background)
 		self.state.change('outline_visible', 'ruler_visible', 'axis_arrows', 'axes_visible')(self._on_scene)
@@ -107,6 +116,9 @@ class Panel:
 		with SinglePageWithDrawerLayout(self.server) as self.layout:
 			self.layout.title.set_text('Layers')
 			with self.layout.drawer:
+				if grid is not None:
+					vuetify3.VSelect(label='Controls for', v_model=('grid_view',), items=('grid_views',),
+									 density='compact', hide_details=True, classes='ma-2')
 				html.Div('{{ message }}', v_if='message', classes='text-caption text-error ma-2')
 				with vuetify3.VCard(v_if='axes.has_ruler', variant='outlined', classes='ma-2'):
 					with vuetify3.VCardText():
@@ -271,7 +283,29 @@ class Panel:
 						html.Div('{{ note }}', v_if='note', classes='text-caption mt-1')
 			with self.layout.content:
 				with vuetify3.VContainer(fluid=True, classes='pa-0 fill-height'):
-					self._view.ui(add_menu=False)
+					if grid is None:
+						self._view.ui(add_menu=False)
+					else:
+						rows, columns = grid.shape
+						with html.Div(style='display: grid; width: 100%; height: 100%; gap: 4px; '
+											'grid-template-columns: repeat({}, minmax(0, 1fr)); '
+											'grid-template-rows: repeat({}, minmax(0, 1fr))'.format(columns, rows)):
+							for view in self._views:
+								with html.Div(style='position: relative; min-width: 0; min-height: 0; overflow: hidden'):
+									view.ui(add_menu=False)
+
+	@property
+	def _view(self):
+		"""The page's 3D view of the viewer the controls act on"""
+		return self._views[self.viewers.index(self.viewer)]
+
+	@property
+	def _radius_ranges(self):
+		return self._caches[id(self.viewer)]['radius_ranges']
+
+	@property
+	def _typed_min(self):
+		return self._caches[id(self.viewer)]['typed_min']
 
 	@staticmethod
 	def _slider(label, key, low, high, step=None):
@@ -363,6 +397,25 @@ class Panel:
 			self._paused = False
 		self.refresh()
 
+	def _disable_picking(self):
+		"""Stop a click on the controlled viewer's drill holes from picking"""
+		plotter = self.viewer.plotter
+		plotter.disable_picking()
+		for tag in self.viewer._pick_observers:
+			plotter.iren.remove_observer(tag)
+		self.viewer._pick_observers = []
+
+	def _on_grid_view(self, grid_view, **changed):
+		"""Another scene was chosen: the controls act on it, and a click picks in it"""
+		viewer = self.viewers[int(grid_view)]
+		if viewer is not self.viewer:
+			self._clear_pick()
+			self._disable_picking()
+			self.viewer = viewer
+			self._enable_picking()
+			self.state.message = ''
+			self.refresh()
+
 	def _enable_picking(self):
 		"""Let a click on a drill hole show its values. The picker is pyvista's, which calls
 		``_on_pick`` with what was hit. A left click picks too, and a drag does not: a left press
@@ -371,9 +424,7 @@ class Panel:
 		button release event"""
 		plotter = self.viewer.plotter
 		# A panel made before this one on the same viewer picks no more
-		plotter.disable_picking()
-		for tag in self.viewer._pick_observers:
-			plotter.iren.remove_observer(tag)
+		self._disable_picking()
 		# The picker's own tolerance would snap a click that misses to a hole 40 to 80 pixels
 		# away, so ``_on_pick`` measures the distance on the screen itself
 		plotter.enable_point_picking(callback=self._on_pick, picker='cell', use_picker=True, show_message=False,
