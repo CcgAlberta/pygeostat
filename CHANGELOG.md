@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `histogram_plot_simulation()` shows the number of values per realization (`'realn'` in `stat_blk`) and takes `ylim`, `grid`, `ticks`, `fontsize` and `background`; `variogram_plot_simulation()` takes `grid`, `ticks`, `fontsize` and `background`, so the reproduction plots have the same options as the other plots
 - `histogram_plot_simulation()` takes `lw_real`, `ylabel` and `stat_fontsize`, and `variogram_plot_simulation()` takes `sill_color`, `sill_lw` and `real_label`, for values that were fixed in the code. The defaults are unchanged
 - `accuracy_plot()` takes `color` and `label` to compare models on one axis, `reals_gaussian`, `data`, `weights` and `global_variance` for the precision and goodness
+- `gs.ViewerGrid` arranges several 3D scenes in a grid: `save_screenshot()` writes them side by side in one picture, `panel()` shows them in one page with the panel's controls for one scene at a time, and `link_cameras()` makes them turn together
 
 ### Fixed
 - `variogram_plot_simulation()` applies `ls`, which was accepted but ignored

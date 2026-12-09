@@ -322,6 +322,66 @@ def test_panel_slicer_follows_the_slider_while_it_moves(viewer, monkeypatch):
     asyncio.run(scenario())
 
 
+def test_grid_panel_controls_one_scene_at_a_time():
+    """A grid's page has a view for each scene in the grid's shape; the controls act on the chosen scene,
+    its layers show in the page, a click picks only in it, and what each scene typed is kept apart."""
+    import asyncio
+    grid_def = gs.GridDef([40, 1, 2, 40, 1, 2, 40, 0.5, 1])
+    blocks = gs.view3d(gs.ExampleData('3d_grid'), 'value', griddef=grid_def, label='Blocks', viewer=gs.Viewer(off_screen=True))
+    points = gs.view3d(gs.ExampleData('3d_estimate'), 'Estimate', label='Estimates', viewer=gs.Viewer(off_screen=True))
+    panel = gs.ViewerGrid([blocks, points], shape=(1, 2)).panel()
+    state = panel.state
+    assert panel.viewer is blocks and blocks._panel is panel and points._panel is panel and len(panel._views) == 2
+    assert state.grid_views == [{'title': 'Blocks', 'value': 0}, {'title': 'Estimates', 'value': 1}]
+    assert [row['name'] for row in state.layers] == ['Blocks']
+    assert 'grid-template-columns: repeat(2, minmax(0, 1fr))' in panel.layout.html
+    assert blocks._pick_observers and not points._pick_observers
+    panel._typed_min['Blocks'] = 0.25
+
+    blocks.plotter.add_mesh(pv.Sphere(), name='pick highlight')       # a picked hole's mark, in the first scene
+
+    async def scenario():
+        await panel.layout.ready
+        state.message = 'a message about the first scene'
+        await drag(panel, grid_view=1)
+        assert state.message == ''
+        assert 'pick highlight' not in blocks.plotter.renderer.actors
+        assert panel.viewer is points and panel._view is panel._views[1]
+        assert [row['name'] for row in state.layers] == ['Estimates']
+        assert points._pick_observers and not blocks._pick_observers and panel._typed_min == {}
+        triggered(panel, panel.set_visible)('Estimates', False)
+        assert not points._layers[0].visible and blocks._layers[0].visible
+        blocks.set_layer('Blocks', opacity=0.5)                      # a script changes the other scene
+        assert [row['name'] for row in state.layers] == ['Estimates'] and blocks._layers[0].kwargs['opacity'] == 0.5
+        await drag(panel, grid_view=0)
+        assert panel.viewer is blocks and [(r['name'], r['visible']) for r in state.layers] == [('Blocks', True)]
+        assert panel._typed_min == {'Blocks': 0.25}
+        await panel.server.stop()
+    asyncio.run(scenario())
+
+
+def test_grid_panel_keeps_the_tube_radius_ranges_of_each_scene_apart():
+    """Two scenes with a drill hole layer of the same name keep the range of their own tube radius slider."""
+    import asyncio
+    import pandas as pd
+    holes = pd.DataFrame({'x': [0.0] * 4, 'y': 0.0, 'z': [30.0, 20.0, 10.0, 0.0], 'hole': 'a', 'Au': [1.0, 2.0, 3.0, 4.0]})
+    narrow = gs.view3d(holes, 'Au', x='x', y='y', z='z', dh='hole', trace=True, radius=3, label='Holes',
+                       viewer=gs.Viewer(off_screen=True))
+    wide = gs.view3d(holes, 'Au', x='x', y='y', z='z', dh='hole', trace=True, radius=6, label='Holes',
+                     viewer=gs.Viewer(off_screen=True))
+    panel = gs.ViewerGrid([narrow, wide]).panel()
+    assert panel._radius_ranges == {'Holes': 3}
+
+    async def scenario():
+        await panel.layout.ready
+        await drag(panel, grid_view=1)
+        assert panel._radius_ranges == {'Holes': 6}
+        await drag(panel, grid_view=0)
+        assert panel._radius_ranges == {'Holes': 3}
+        await panel.server.stop()
+    asyncio.run(scenario())
+
+
 def test_panel_vertical_exaggeration_follows_the_slider(viewer):
     """The slider is a plain value of the page that stretches the scene as it moves, and it
     follows the viewer when a script sets the exaggeration."""
