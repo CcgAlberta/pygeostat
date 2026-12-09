@@ -101,7 +101,6 @@ class Panel:
 		self.state.change('vertical_exaggeration')(self._on_vertical_exaggeration)
 		self.state.change('background')(self._on_background)
 		self.state.change('outline_visible', 'ruler_visible', 'axis_arrows', 'axes_visible')(self._on_scene)
-		self.state.change('tick_spacing_xy', 'tick_spacing_z')(self._on_tick_spacing)
 		self.state.change('parallel_projection')(self._on_parallel_projection)
 
 		with SinglePageWithDrawerLayout(self.server) as self.layout:
@@ -219,9 +218,13 @@ class Panel:
 							vuetify3.VCheckbox(label=label, v_model=(key,), density='compact', hide_details=True)
 						html.Div('Axis ticks (same settings = comparable pictures)', classes='text-caption mt-2')
 						with html.Div(classes='d-flex ga-2'):
-							for label, key in (('East/North', 'tick_spacing_xy'), ('Elevation', 'tick_spacing_z')):
-								vuetify3.VSelect(label=label, v_model=(key,), items=(key.replace('spacing', 'options'),),
-												 density='compact', hide_details=True)
+							for label, key in (('East/North', 'xy'), ('Elevation', 'z')):
+								vuetify3.VTextField(
+									label=label, v_model=('tick_spacing_' + key,), density='compact',
+									hint=("'Auto, or type a number, e.g. ' + tick_options_{}.slice(1, 3).map(o => o.title).join(', ')"
+										  .format(key),), persistent_hint=True,
+									change=(self.set_tick_spacing, "['{}', $event.target.value]".format(key)))
+						html.Div('Press Enter to apply', classes='text-caption')
 						html.Div('{{ tick_note }}', v_if='tick_note', classes='text-caption text-warning')
 				with vuetify3.VCard(variant='outlined', classes='ma-2'):
 					with vuetify3.VCardText():
@@ -646,12 +649,16 @@ class Panel:
 		if differ:
 			self._guard(lambda: viewer.set_scene(**differ))
 
-	def _on_tick_spacing(self, **changed):
-		"""A tick spacing was chosen: like ``Viewer.set_axis_ticks``"""
-		chosen = tuple(None if self.state['tick_spacing_' + key] == 'Auto' else float(self.state['tick_spacing_' + key])
-					   for key in ('xy', 'z'))
-		if chosen != tuple(self.viewer._tick_spacing):
-			self._guard(lambda: self.viewer.set_axis_ticks(*chosen))
+	def set_tick_spacing(self, axis, value):
+		"""A tick spacing was typed ('xy' or 'z'; text that is empty or 'Auto' in any case means Auto), like
+		``Viewer.set_axis_ticks``. Text that is not a number above 0 is explained, and the box goes
+		back to the viewer's spacing"""
+		def action():
+			text = str(value).strip()
+			chosen = list(self.viewer._tick_spacing)
+			chosen[1 if axis == 'z' else 0] = None if text.lower() in ('', 'auto') else _number(text)
+			self.viewer.set_axis_ticks(*chosen)
+		self._guard(action)
 
 	def show_view(self, view):
 		"""Look from a direction, like ``Viewer.set_camera_view``"""
