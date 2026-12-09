@@ -883,10 +883,14 @@ class Viewer:
 			z (float): spacing along elevation. If None, a round spacing that suits the scene
 		"""
 		for spacing in (xy, z):
-			if spacing is not None and not spacing > 0:
-				raise ValueError("A tick spacing must be above 0")
-		self._tick_spacing = (xy, z)
-		self._draw_ruler(self.plotter)
+			if spacing is not None and not 0 < spacing < float('inf'):
+				raise ValueError("A tick spacing must be above 0 and finite")
+		previous, self._tick_spacing = self._tick_spacing, (xy, z)
+		try:
+			self._draw_ruler(self.plotter)
+		except ValueError:
+			self._tick_spacing = previous
+			raise
 		self._refresh_panel()
 
 	@property
