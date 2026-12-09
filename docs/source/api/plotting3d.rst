@@ -21,6 +21,12 @@ Viewer
              fit_view, get_camera, set_camera, get_view, set_view, interval_info, panel, show, show_static,
              save_screenshot, export_html
 
+ViewerGrid
+**********
+
+.. autoclass:: pygeostat.plotting3d.ViewerGrid
+   :members: panel, link_cameras, save_screenshot
+
 Panel
 *****
 
