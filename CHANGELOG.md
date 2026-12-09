@@ -39,6 +39,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `variogram_plot_simulation()` applies `ls`, which was accepted but ignored
 - Accuracy statistics for MIK (`accmik`): it no longer crashes (missing imports, pandas 3 indexing), the lower tail is padded with 0 instead of 1, the upper tail is padded so true values above the highest threshold are counted, and the average variance is exact instead of a random estimate. A `truth` with several columns is now an error
 - The plot styles use Calibri only where it is installed, and sans-serif otherwise. Where Calibri was missing (a Mac or Linux computer without Microsoft fonts), matplotlib printed a warning for every text of every figure and used DejaVu Sans; the figures are the same, without the warnings
+- `Viewer.set_axis_ticks()`: a spacing with no round multiple (for example 525, or 7) is refused with an explanation; it was accepted and drawn with a spacing such as 20000000
 
 ### Changed
 - `accuracy_plot()` follows the updated definitions of accuracy, precision and goodness of Deutsch (2026), Paper 40, CCG Annual Report 28, and the statistics block labels them A26, P26 and G26. It also applies `stat_fontsize` and `axis_xy` (accepted but ignored before), shows the statistics as decimals, and draws coloured deviation lines from each point to the 1:1 line
