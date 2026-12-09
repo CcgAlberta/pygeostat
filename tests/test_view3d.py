@@ -1249,8 +1249,12 @@ def test_set_axis_ticks(grid3d):
     viewer.set_axis_ticks()
     assert viewer.tick_note == '' and viewer._tick_spacing == (None, None)
     viewer.set_axis_ticks(xy=20)
-    with pytest.raises(ValueError, match='above 0'):
-        viewer.set_axis_ticks(xy=0)
+    for bad in (0, -1, float('nan'), float('inf')):
+        with pytest.raises(ValueError, match='above 0 and finite'):
+            viewer.set_axis_ticks(xy=bad)
+    assert viewer._tick_spacing == (20, None)
+    with pytest.raises(ValueError, match='No tick spacing'):
+        viewer.set_axis_ticks(xy=1e-9)
     assert viewer._tick_spacing == (20, None)
 
 

@@ -185,7 +185,9 @@ black (the text of the ruler and the colour bars follows). **Outline** draws a b
 **Axis** the ruler, **X/Y/Z arrows in the scene** large arrows at the lowest corner and **Coordinate
 legend (corner)** the small marker that shows the directions. **Axis ticks** sets the spacing of the
 ruler's ticks along East/North and along Elevation: the same spacing in two pictures gives grid lines the
-same distance apart. A spacing that does not fit is replaced by a multiple of it, and the panel says so.
+same distance apart. Type a spacing in a box and press Enter (the hint under the box gives round spacings that suit
+the scene); type `Auto`, or clear the box, to go back. A spacing that does not fit is replaced by a multiple of it,
+and the panel says so; text that is not a number above 0 is explained and not used.
 
 **Camera.** **Top 2D**, **East-Elev 2D** and **North-Elev 2D** are flat views (a parallel projection)
 that leave out the axis they look along. **Iso 3D**, **X 3D**, **Y 3D** and **Z 3D** are perspective
