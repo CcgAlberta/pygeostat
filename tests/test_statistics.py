@@ -90,6 +90,9 @@ def test_accsim_precision_in_gaussian_units(accuracy_data):
     assert np.isnan(without['pre']) and np.isnan(without['goo']) and 0 <= without['acc'] <= 100
     with pytest.raises(ValueError, match='shape'):
         gs.accsim(truth, reals, reals_gaussian=gaussian[:, :5])
+    import pandas as pd
+    _, from_frame = gs.accsim(truth, pd.DataFrame(reals), reals_gaussian=pd.DataFrame(gaussian))
+    assert from_frame['pre'] == pytest.approx(direct['pre']) and from_frame['goo'] == pytest.approx(direct['goo'])
 
 
 def test_accsim_default_probability_intervals(accuracy_data):
