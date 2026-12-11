@@ -44,6 +44,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Plots that use the shared options draw tick marks by default (4 points, pointing outwards). The plot styles had no major tick marks before; set `gs.Parameters['plotting.ticks'] = False` or pass `ticks=False` to get the old look
 - The realizations of the histogram and variogram reproduction plots are drawn in a lighter grey by default (`simclr` `'0.5'`, `alpha` `0.3`)
 
+### Fixed
+- `correlation_matrix_plot()` with `lower_matrix=True` wrote the wrong names under the columns: the x labels were shifted by one, so a cell could be labelled with a variable and itself. The labels now follow the data
+
 ## [1.2.0] - 2025-06-25
 
 ### Major Updates
