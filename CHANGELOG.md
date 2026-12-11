@@ -44,6 +44,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Plots that use the shared options draw tick marks by default (4 points, pointing outwards). The plot styles had no major tick marks before; set `gs.Parameters['plotting.ticks'] = False` or pass `ticks=False` to get the old look
 - The realizations of the histogram and variogram reproduction plots are drawn in a lighter grey by default (`simclr` `'0.5'`, `alpha` `0.3`)
 
+### Fixed
+- `validation_plot()` kept a square box by changing the limits of the axes, so with a figure that is not square (`figsize=(10, 6)`) the `vlim` was ignored and the 45 degree line did not reach the corners. The axes now keep their limits and the box stays square
+
 ## [1.2.0] - 2025-06-25
 
 ### Major Updates

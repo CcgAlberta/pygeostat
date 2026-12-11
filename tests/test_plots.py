@@ -587,6 +587,22 @@ def test_probability_plot(plot_output_dir):
     assert os.path.isfile(output_file)
 
 
+@pytest.mark.parametrize('figsize', [None, (10, 6), (6, 10)])
+def test_validation_plot_is_square_with_equal_limits_and_the_line_reaches_the_corners(figsize):
+    """The axes keep the limits they were given: square box, x and y limits equal, 45 degree line corner to corner."""
+    plt.close('all')
+    est = pd.Series([0., 1., 2., 3.])
+    true = pd.Series([0., 1., 2., 7.])
+    ax = gs.validation_plot(est, true, figsize=figsize, stat_blk=False)
+    ax.figure.canvas.draw()
+    box = ax.get_window_extent()
+    assert abs(box.width - box.height) < 1  # a square box, in pixels
+    assert ax.get_xlim() == ax.get_ylim()
+    line = [l for l in ax.lines if list(l.get_xdata()) == list(l.get_ydata())][0]
+    assert tuple(line.get_xdata()) == ax.get_xlim()
+    plt.close('all')
+
+
 def test_validation_plot_simple(plot_output_dir):
     """Test plotting a simple scatter plot to compare estimate vs truth"""
     output_file = os.path.join(plot_output_dir, 'validation_plot_test.png')
