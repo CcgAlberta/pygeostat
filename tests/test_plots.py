@@ -3203,3 +3203,51 @@ def test_scatter_plot_3d_edge_drop_line_colourbar_legend_statistics_and_tick_arg
     assert ax.figure.axes[-1].get_position().height > bar_height
     assert len(ax.get_xticks()) < default_ticks
     plt.close('all')
+
+
+@pytest.mark.parametrize('editable', [True, False])
+def test_export_image_svg_text_is_text_only_when_editable(tmp_path, editable):
+    """An svg keeps the title as a text element when editable, and as outlines of the letters when not"""
+    fig, ax = plt.subplots()
+    ax.set_title('Editable title')
+    gs.export_image(output_file=str(tmp_path / 'fig'), fltype='svg', editable=editable)
+    svg = (tmp_path / 'fig.svg').read_text()
+    assert ('>Editable title</text>' in svg) == editable
+    plt.close('all')
+
+
+@pytest.mark.parametrize('editable', [True, False])
+def test_export_image_pdf_fonts_are_truetype_only_when_editable(tmp_path, editable):
+    """A pdf embeds TrueType fonts when editable, and Type 3 fonts when not"""
+    fig, ax = plt.subplots()
+    ax.set_title('Editable title')
+    gs.export_image(output_file=str(tmp_path / 'fig'), fltype='pdf', editable=editable)
+    pdf = (tmp_path / 'fig.pdf').read_bytes()
+    assert (b'CIDFontType2' in pdf) == editable
+    assert (b'/Type3' in pdf) == (not editable)
+    plt.close('all')
+
+
+def test_export_image_editable_leaves_the_settings_of_matplotlib_alone(tmp_path):
+    """The font settings are only used while saving, and an eps file is not changed by them"""
+    fig, ax = plt.subplots()
+    before = (plt.rcParams['svg.fonttype'], plt.rcParams['pdf.fonttype'])
+    gs.export_image(output_file=str(tmp_path / 'fig'), fltype=['svg', 'pdf', 'eps'], editable=True)
+    assert (plt.rcParams['svg.fonttype'], plt.rcParams['pdf.fonttype']) == before
+    gs.export_image(output_file=str(tmp_path / 'plain'), fltype='eps', editable=False)
+    def body(name):
+        return [line for line in (tmp_path / name).read_bytes().splitlines() if not line.startswith((b'%%Title', b'%%CreationDate'))]
+    assert body('fig.eps') == body('plain.eps')
+    plt.close('all')
+
+
+def test_export_image_is_not_editable_by_default(tmp_path):
+    """Without the argument svg and pdf files are written as before: letters as outlines, Type 3 fonts"""
+    fig, ax = plt.subplots()
+    ax.set_title('Editable title')
+    gs.export_image(output_file=str(tmp_path / 'fig'), fltype=['svg', 'pdf'])
+    assert '>Editable title</text>' not in (tmp_path / 'fig.svg').read_text()
+    pdf = (tmp_path / 'fig.pdf').read_bytes()
+    assert b'/Type3' in pdf and b'CIDFontType2' not in pdf
+    plt.close('all')
+
