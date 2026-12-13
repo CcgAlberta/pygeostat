@@ -34,6 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `gs.scatter_plot_3d()`: 3D scatter plot with optional `drop_lines`, a list of data sets (each with its own colour and legend entry, `labels`), `zlim`, log scales (`logx`, `logy`, `logz`), statistics chosen with `stat_blk` (`'all'`, `'minimal'`, a list or none), and the shared options `ticks`, `fontsize`, `xlim`, `ylim`, `background`
 - The new plots take the values that would otherwise be fixed in the code as arguments, with the previous values as defaults: `legend_kws`, `fill_color` and `fill_alpha`, `line45_kws`, `stat_bbox`, `label_kws`, `drop_kws`, `cbar_kws`, `stat_xy` and others, named in their docstrings
 - 3D layer panel: the axis tick spacing can be typed as well as picked from the list
+- `export_image()` takes `editable` (default `False`, so svg and pdf files stay the same): the text of svg files stays as text elements instead of outlines of the letters, and pdf files embed TrueType fonts instead of Type 3 fonts, so that the files can be edited in other software such as Inkscape or Illustrator. The png, eps and ps files are not changed
 
 ### Fixed
 - `variogram_plot_simulation()` applies `ls`, which was accepted but ignored
