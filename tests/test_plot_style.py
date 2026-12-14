@@ -75,3 +75,35 @@ def test_plot_styles_do_not_ask_matplotlib_for_a_font_that_is_not_installed(capl
             ax.figure.canvas.draw()
         assert 'not found' not in caplog.text
         plt.close('all')
+
+
+def test_set_plot_style_restores_the_rc_parameters_after_a_plot_drawn_inside_another():
+    """A plot drawn inside another one keeps the outer style, and the user's own settings come back afterwards,
+    also when the plot fails."""
+    import matplotlib as mpl
+    from pygeostat.plotting.set_style import set_plot_style
+
+    @set_plot_style
+    def inner(plot_style=None, custom_style=None):
+        return mpl.rcParams['xtick.labelsize']
+
+    @set_plot_style
+    def outer(plot_style=None, custom_style=None):
+        return mpl.rcParams['xtick.labelsize'], inner()
+
+    @set_plot_style
+    def outer_with_a_styled_inner(plot_style=None, custom_style=None):
+        return inner(custom_style={'xtick.labelsize': 9})
+
+    @set_plot_style
+    def broken(plot_style=None, custom_style=None):
+        raise RuntimeError('drawing failed')
+
+    with mpl.rc_context({'xtick.labelsize': 33}):
+        assert outer(custom_style={'xtick.labelsize': 7}) == (7, 7)
+        assert mpl.rcParams['xtick.labelsize'] == 33
+        assert outer_with_a_styled_inner(custom_style={'xtick.labelsize': 7}) == 9
+        assert mpl.rcParams['xtick.labelsize'] == 33
+        with pytest.raises(RuntimeError):
+            broken(custom_style={'xtick.labelsize': 7})
+        assert mpl.rcParams['xtick.labelsize'] == 33
