@@ -3225,3 +3225,18 @@ def test_scatter_plots_lu_warns_that_return_handle_has_no_effect(location_plot_d
         fig = gs.scatter_plots_lu(data, data, return_handle=True)
     assert isinstance(fig, plt.Figure)
     plt.close('all')
+
+
+def test_pit_plot_returns_ax_takes_the_style_arguments_and_refuses_an_orientation_it_cannot_draw():
+    griddef = gs.GridDef('10 0.5 1\n10 0.5 1\n10 0.5 1')
+    pit = (np.random.default_rng(0).random(griddef.count()) > 0.5).astype(float)
+    ax = gs.pit_plot(pit, griddef, plot_style='darkcontent', custom_style={'xtick.labelsize': 5})
+    assert isinstance(ax, plt.Axes) and ax.get_xticklabels()[0].get_size() == 5
+    with pytest.warns(gs.utility.deprecation.PygeostatDeprecationWarning, match='use custom_style'):
+        ax = gs.pit_plot(pit, griddef, cust_style={'xtick.labelsize': 6})
+    assert ax.get_xticklabels()[0].get_size() == 6
+    plt.close('all')
+    for orient in ('xy', 'zx'):
+        with pytest.raises(ValueError, match="orient must be 'xz' or 'yz'"):
+            gs.pit_plot(pit, griddef, orient=orient)
+    assert plt.get_fignums() == []
