@@ -3203,3 +3203,53 @@ def test_scatter_plot_3d_edge_drop_line_colourbar_legend_statistics_and_tick_arg
     assert ax.figure.axes[-1].get_position().height > bar_height
     assert len(ax.get_xticks()) < default_ticks
     plt.close('all')
+
+
+def test_scatter_plots_take_plot_style_and_custom_style(location_plot_data):
+    """The style arguments are used by the scatter functions instead of being passed on to matplotlib, and every panel
+    of scatter_plots gets the style."""
+    data, style = location_plot_data, {'xtick.labelsize': 5, 'font.size': 5, 'axes.labelsize': 5}
+    ax = gs.scatter_plot(data['Phi'], data['Vsh'], plot_style='darkcontent', custom_style=style)
+    assert ax.get_xticklabels()[0].get_size() == 5
+    fig = gs.scatter_plots(data, variables=['Phi', 'Vsh', 'Sw'], custom_style=style)
+    assert {a.get_xticklabels()[0].get_size() for a in fig.axes if a.get_xticklabels()} == {5}
+    # the statistics and labels are drawn by scatter_plot inside scatter_plots, with the same style
+    assert {t.get_size() for a in fig.axes for t in a.texts} == {5}
+    assert {a.xaxis.label.get_size() for a in fig.axes if a.get_xlabel()} == {5}
+    plt.close('all')
+
+
+def test_scatter_plots_lu_warns_that_return_handle_has_no_effect(location_plot_data):
+    data = location_plot_data[['Phi', 'Vsh', 'Sw']]
+    with pytest.warns(gs.utility.deprecation.PygeostatDeprecationWarning, match='return_handle'):
+        fig = gs.scatter_plots_lu(data, data, return_handle=True)
+    assert isinstance(fig, plt.Figure)
+    plt.close('all')
+
+
+def test_pit_plot_returns_ax_takes_the_style_arguments_and_refuses_an_orientation_it_cannot_draw():
+    griddef = gs.GridDef('10 0.5 1\n10 0.5 1\n10 0.5 1')
+    pit = (np.random.default_rng(0).random(griddef.count()) > 0.5).astype(float)
+    ax = gs.pit_plot(pit, griddef, plot_style='darkcontent', custom_style={'xtick.labelsize': 5})
+    assert isinstance(ax, plt.Axes) and ax.get_xticklabels()[0].get_size() == 5
+    with pytest.warns(gs.utility.deprecation.PygeostatDeprecationWarning, match='use custom_style'):
+        ax = gs.pit_plot(pit, griddef, cust_style={'xtick.labelsize': 6})
+    assert ax.get_xticklabels()[0].get_size() == 6
+    plt.close('all')
+    for orient in ('xy', 'zx'):
+        with pytest.raises(ValueError, match="orient must be 'xz' or 'yz'"):
+            gs.pit_plot(pit, griddef, orient=orient)
+    assert plt.get_fignums() == []
+
+
+def test_variogram_plot_raises_an_error_for_a_missing_column_or_index():
+    data = gs.ExampleData('experimental_variogram').data
+    with pytest.raises(ValueError, match="index value provided wasn't found: 99"):
+        gs.variogram_plot(data, index=99)
+    with pytest.raises(ValueError, match='distance column'):
+        gs.variogram_plot(data.rename(columns={'Lag Distance': 'Lag'}), index=1)
+    with pytest.raises(ValueError, match='variogram column'):
+        gs.variogram_plot(data.rename(columns={'Variogram Value': 'Value'}), index=1)
+    with pytest.raises(ValueError, match='index column'):
+        gs.variogram_plot(data.rename(columns={'Variogram Index': 'Number'}), index=1)
+    plt.close('all')

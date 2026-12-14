@@ -15,6 +15,7 @@ import matplotlib.pyplot as plt
 
 from . set_style import set_plot_style
 from .. pygeostat_parameters import Parameters
+from ..utility.deprecation import warn_deprecated
 
 
 @set_plot_style
@@ -23,7 +24,7 @@ def scatter_plot(x, y, wt=None, nmax=None, s=None, c=None, alpha=None, cmap=None
                 roundstats=None, sigfigs=None, xlim=None, ylim=None, xlabel=None, ylabel=None, output_file=None, out_kws = None,
                 title=None, grid=None, axis_xy=None, label='_nolegend_', ax=None, figsize=None,
                 return_plot=False, logx=None, logy=None, hist=False, nbins=20, hist_color='0.9', hist_stat_blk=None,
-                **kwargs):
+                plot_style=None, custom_style=None, **kwargs):
     '''
     Scatter plot that mimics the GSLIB scatter_plot program, providing summary statistics, kernel
     density estimate coloring, etc. NaN values are treated as null and removed from the plot and
@@ -97,6 +98,8 @@ def scatter_plot(x, y, wt=None, nmax=None, s=None, c=None, alpha=None, cmap=None
             (on a log axis those of the natural logarithm), if ``hist``. ``['mean', 'std']`` if None. They have the
             digits of ``sigfigs`` and ``roundstats``. The number of data is not repeated here: ask for it with
             ``'count'`` in ``stat_blk``
+        plot_style (str): Use a predefined set of matplotlib plotting parameters
+        custom_style (dict): Alter some of the predefined parameters in the ``plot_style`` selected
         **kwargs: Optional permissible keyword arguments to pass to either: (1) matplotlib's
             scatter function
 
@@ -396,7 +399,7 @@ def scatter_plots(data, variables=None, wt=None, labels=None, nmax=None, pad=0.0
              stat_blk=None, stat_xy=None, stat_ha=None, stat_fontsize=None,
              roundstats=None, sigfigs=None,
              grid=None, axis_xy=None, xlim=None, ylim=None, label='_nolegend_', output_file = None, out_kws = None,
-             figsize=None, **kwargs):
+             figsize=None, plot_style=None, custom_style=None, **kwargs):
     '''
     Function which wraps the scatter_plot function, creating an upper matrix triangle of scatterplots
     for multiple variables.
@@ -466,7 +469,8 @@ def scatter_plots(data, variables=None, wt=None, labels=None, nmax=None, pad=0.0
         out_kws (dict): Optional dictionary of permissible keyword arguments to pass to
             :func:`gs.export_image() <pygeostat.plotting.export_image.export_image>`
         figsize(2-tuple float): size of the figure, if creating a new one when ax = None
-        return_handles(bool) : return figure handles? (default=False)
+        plot_style (str): Use a predefined set of matplotlib plotting parameters
+        custom_style (dict): Alter some of the predefined parameters in the ``plot_style`` selected
         **kwargs: Optional permissible keyword arguments to pass to either: (1) matplotlib's
             scatter function
 
@@ -561,7 +565,7 @@ def scatter_plots_lu(lower, upper, lower_variables=None, upper_variables=None, l
                     cbar_label=None, cmap=None, clim=None, stat_blk=None, stat_xy=None,
                     stat_ha=None, stat_fontsize=None, roundstats=None, sigfigs=None,
                     xlim=None, ylim=None, label='_nolegend_', output_file = None, out_kws = None,
-                    grid=True, axis_xy=None, figsize=None, return_handle=False, **kwargs):
+                    grid=True, axis_xy=None, figsize=None, return_handle=None, plot_style=None, custom_style=None, **kwargs):
     '''
     Function which wraps the scatter_plot function, creating an upper/lower matrix triangle of
     scatterplots for comparing the scatter of multiple variables in two data sets.
@@ -638,7 +642,9 @@ def scatter_plots_lu(lower, upper, lower_variables=None, upper_variables=None, l
         out_kws (dict): Optional dictionary of permissible keyword arguments to pass to
             :func:`gs.export_image() <pygeostat.plotting.export_image.export_image>`
         figsize(2-tuple float): size of the figure, if creating a new one when ax = None
-        return_handles(bool) : return figure handles? (default=False)
+        return_handle (bool): Deprecated, has no effect: the figure is always returned
+        plot_style (str): Use a predefined set of matplotlib plotting parameters
+        custom_style (dict): Alter some of the predefined parameters in the ``plot_style`` selected
         **kwargs: Optional permissible keyword arguments to pass to either: (1) matplotlib's
             scatter function
 
@@ -674,6 +680,9 @@ def scatter_plots_lu(lower, upper, lower_variables=None, upper_variables=None, l
     '''
     import pygeostat as gs
     import matplotlib as mpl
+    if return_handle is not None:
+        warn_deprecated('', message='The return_handle argument of scatter_plots_lu has no effect and will be '
+                                    'removed: the figure is always returned.')
     # Parse the data, variables and wt inputs, returning appropriate inputs
     lower, lowwt, lowlabels = _handle_variables_wt(lower, lower_variables, lowwt, lowlabels)
     upper, uppwt, upplabels = _handle_variables_wt(upper, upper_variables, uppwt, upplabels)
