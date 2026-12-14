@@ -176,9 +176,8 @@ def variogram_plot(data, index=None, sill=1, experimental=True, label=None, ax=N
 	elif 'Distance' in data.columns:
 		h_name = 'Distance'
 	else:
-		print("Error: A distance column could not be found. Ensure its header is one of the",
-			  "following: 'h',\n       'Lag Distance', or 'Distance.'")
-		return
+		raise ValueError("A distance column could not be found. Ensure its header is one of the "
+						 "following: 'h', 'Lag Distance', or 'Distance'.")
 	if 'vario' in data.columns:
 		vario_name = 'vario'
 	elif 'Variogram Value' in data.columns:
@@ -186,18 +185,16 @@ def variogram_plot(data, index=None, sill=1, experimental=True, label=None, ax=N
 	elif 'Variogram' in data.columns:
 		vario_name = 'Variogram'
 	else:
-		print("Error: A variogram column could not be found. Ensure its header is one of the",
-			  "\n       following: 'vario', 'Variogram Value', or 'Variogram.'")
-		return
+		raise ValueError("A variogram column could not be found. Ensure its header is one of the "
+						 "following: 'vario', 'Variogram Value', or 'Variogram'.")
 	if index:
 		if 'Variogram Index' in data.columns:
 			index_name = 'Variogram Index'
 		elif 'Index' in data.columns:
 			index_name = 'Index'
 		else:
-			print("Error: A variogram index column could not be found. Ensure its header is one of"
-				  " the\n       following: 'Variogram Index' or 'Index.'")
-			return
+			raise ValueError("A variogram index column could not be found. Ensure its header is one of "
+							 "the following: 'Variogram Index' or 'Index'.")
 	if minpairs and experimental:
 		if experimental or pairnumbers:
 			pairs_name = False
@@ -267,8 +264,7 @@ def variogram_plot(data, index=None, sill=1, experimental=True, label=None, ax=N
 			varpairs = data[(data[pairs_name] <= minpairs) & (data[index_name] == index)]
 			pairs_label = data[pairs_name]
 		if len(vardata) == 0 or len(vardist) == 0:
-			print("Error: The index value provided wasn't found")
-			return
+			raise ValueError("The index value provided wasn't found: {}".format(index))
 	# Set-up plot if no axis is supplied
 	fig, ax, cax = setup_plot(ax, figsize=figsize, aspect =False)
 	# Highlight the pairs with fewer pairs then minpairs if required

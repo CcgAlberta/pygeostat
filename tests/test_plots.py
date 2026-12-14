@@ -3240,3 +3240,16 @@ def test_pit_plot_returns_ax_takes_the_style_arguments_and_refuses_an_orientatio
         with pytest.raises(ValueError, match="orient must be 'xz' or 'yz'"):
             gs.pit_plot(pit, griddef, orient=orient)
     assert plt.get_fignums() == []
+
+
+def test_variogram_plot_raises_an_error_for_a_missing_column_or_index():
+    data = gs.ExampleData('experimental_variogram').data
+    with pytest.raises(ValueError, match="index value provided wasn't found: 99"):
+        gs.variogram_plot(data, index=99)
+    with pytest.raises(ValueError, match='distance column'):
+        gs.variogram_plot(data.rename(columns={'Lag Distance': 'Lag'}), index=1)
+    with pytest.raises(ValueError, match='variogram column'):
+        gs.variogram_plot(data.rename(columns={'Variogram Value': 'Value'}), index=1)
+    with pytest.raises(ValueError, match='index column'):
+        gs.variogram_plot(data.rename(columns={'Variogram Index': 'Number'}), index=1)
+    plt.close('all')
