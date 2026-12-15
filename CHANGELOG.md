@@ -60,6 +60,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 3D panel: the opacity and tube radius sliders change the layer while they are dragged (the tube radius slider used to draw the tubes when it was let go)
 - 3D viewer: the colour bars share the right side of the window, and a colour bar keeps its place when its layer is coloured by another variable
 - 3D viewer: a threshold cuts the variable the layer is coloured by, and is taken off when that variable changes
+- The weights of `scatter_plot()`, `scatter_plots()`, `scatter_plots_lu()` and `probability_plot()` are passed as `weights` (`lower_weights` and `upper_weights` in `scatter_plots_lu()`), like the other plots. The old names `wt`, `lowwt` and `uppwt` still work and warn
 
 ### Fixed
 - `validation_plot()` kept a square box by changing the limits of the axes, so with a figure that is not square (`figsize=(10, 6)`) the `vlim` was ignored and the 45 degree line did not reach the corners. The axes now keep their limits and the box stays square
