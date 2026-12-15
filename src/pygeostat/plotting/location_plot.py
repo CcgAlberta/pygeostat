@@ -15,6 +15,7 @@ import matplotlib as mpl
 import matplotlib.pyplot as plt
 from . set_style import set_plot_style
 from .. pygeostat_parameters import Parameters
+from ..utility.deprecation import warn_deprecated
 
 @set_plot_style
 def location_plot(data, x=None, y=None, z=None, var=None, dhid = None, catdata=None, allcats=True, cbar=True,
@@ -124,7 +125,9 @@ def location_plot(data, x=None, y=None, z=None, var=None, dhid = None, catdata=N
 		return_cbar (bool): Indicate if the colorbar axis should be returned. A tuple is returned
 			with the first item being the axis object and the second the cbar object.
 		return_plot (bool): Indicate if the plot from scatter should be returned. It can be used
-							to create the colorbars required for subplotting with the ImageGrid()
+							to create the colorbars required for subplotting with the ImageGrid().
+							Only the plot is returned now; from a future version the tuple ``(ax, plot)``
+							is returned, like :func:`gs.slice_plot() <pygeostat.plotting.slice_plot.slice_plot>`
 		**kwargs: Optional permissible keyword arguments to pass to matplotlib's scatter function
 
 	Returns:
@@ -415,5 +418,7 @@ def location_plot(data, x=None, y=None, z=None, var=None, dhid = None, catdata=N
 	if return_cbar:
 		return ax, cbar
 	if return_plot:
+		warn_deprecated('', message='location_plot(return_plot=True) returns only the plot now. From a future '
+						'version it will return (ax, plot), like slice_plot.')
 		return plot
 	return ax
