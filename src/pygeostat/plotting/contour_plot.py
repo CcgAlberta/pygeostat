@@ -15,13 +15,14 @@ import numpy as np
 
 from . set_style import set_plot_style
 from .. pygeostat_parameters import Parameters
+from ..utility.deprecation import warn_deprecated
 
 
 
 @set_plot_style
 def contour_plot(data, griddef=None, var=None, orient='xy', slice_number=0, ax=None, output_file=None, c='k',
                figsize=None, xlabel=None, ylabel=None, title=None, unit=None, leg_label=None,
-               aspect=None, clabel=False, lw=1.0, plot_style=None, custom_style=None, axis_xy=None, grid=None, return_ax=True, return_csi=False):
+               aspect=None, clabel=False, lw=1.0, plot_style=None, custom_style=None, axis_xy=None, grid=None, return_ax=None, return_csi=False):
     """
     Contains a basic contour plotting routine using matplotlib
 
@@ -57,7 +58,8 @@ def contour_plot(data, griddef=None, var=None, orient='xy', slice_number=0, ax=N
             if None.
         axis_xy (bool): converts the axis to GSLIB-style axis visibility (only left and bottom
             visible) if axis_xy is True. Based on Parameters['plotting.axis_xy'] if None.
-        return_ax (bool): specify if the plotting axis should be returned
+        return_ax (bool): Deprecated, the axis is always returned: it will be removed in a future
+            version. With ``return_ax=False`` only the contour instance is returned until then
         return_csi (bool): specify if the contour instance should be returned
 
 
@@ -143,6 +145,11 @@ def contour_plot(data, griddef=None, var=None, orient='xy', slice_number=0, ax=N
         export_image(output_file)
 
     # return some things
+    if return_ax is None:
+        return_ax = True
+    else:
+        warn_deprecated('', message='The return_ax argument of contour_plot is deprecated and will be removed: '
+                        'the axis is always returned, and the contour instance after it with return_csi=True.')
     if return_ax and return_csi:
         return ax, csi
     elif return_ax:

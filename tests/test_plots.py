@@ -827,6 +827,24 @@ def test_contour_plot_simple(plot_output_dir, contour_plot_data):
     assert os.path.isfile(output_file)
 
 
+def test_contour_plot_return_ax_is_deprecated(contour_plot_data):
+    """return_ax warns, and the old return values stay for one version"""
+    import matplotlib.axes
+    from pygeostat.utility.deprecation import PygeostatDeprecationWarning as deprecation
+    with warnings.catch_warnings():
+        warnings.simplefilter('error')
+        ax = gs.contour_plot(contour_plot_data, var="Thickness")
+        ax2, csi = gs.contour_plot(contour_plot_data, var="Thickness", return_csi=True)
+    assert isinstance(ax, matplotlib.axes.Axes) and isinstance(ax2, matplotlib.axes.Axes)
+    assert hasattr(csi, 'levels')
+    with pytest.warns(deprecation, match='return_ax'):
+        csi_only = gs.contour_plot(contour_plot_data, var="Thickness", return_ax=False, return_csi=True)
+    assert hasattr(csi_only, 'levels')
+    with pytest.warns(deprecation, match='return_ax'):
+        ax3 = gs.contour_plot(contour_plot_data, var="Thickness", return_ax=True)
+    assert isinstance(ax3, matplotlib.axes.Axes)
+
+
 def test_location_plot_return_plot_warns_about_the_future_return(location_plot_data):
     """return_plot=True still returns only the plot, and warns that (ax, plot) comes later"""
     import matplotlib.axes
