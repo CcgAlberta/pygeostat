@@ -2272,6 +2272,23 @@ def test_the_scatter_plots_take_weights_and_still_accept_wt_lowwt_and_uppwt():
     plt.close('all')
 
 
+def test_probability_plot_takes_weights_and_still_accepts_wt():
+    from pygeostat.utility.deprecation import PygeostatDeprecationWarning as deprecation
+    rng = np.random.default_rng(7)
+    data, w = rng.normal(0, 1, 60), rng.uniform(0.2, 3, 60)
+    points = lambda a: a.collections[0].get_offsets().data
+    with warnings.catch_warnings():
+        warnings.simplefilter('error', category=deprecation)
+        ax = gs.probability_plot(data, weights=w)
+    with pytest.warns(deprecation, match='wt argument of probability_plot'):
+        old = gs.probability_plot(data, wt=w)
+    assert np.array_equal(points(old), points(ax))
+    assert not np.array_equal(points(gs.probability_plot(data)), points(ax))
+    with pytest.warns(deprecation), pytest.raises(TypeError, match='use only'):
+        gs.probability_plot(data, weights=w, wt=w)
+    plt.close('all')
+
+
 def _clip_grid():
     grid = gs.GridDef([4, 0.5, 1, 4, 0.5, 1, 1, 0.5, 1])  # cell centres 0.5, 1.5, 2.5, 3.5
     return gs.DataFile(data=pd.DataFrame({'v': np.arange(16.)}), griddef=grid)

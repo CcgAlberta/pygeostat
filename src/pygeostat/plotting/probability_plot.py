@@ -13,10 +13,10 @@ from . set_style import set_plot_style
 
 
 @set_plot_style
-def probability_plot(data, wt=None, lower=None, upper=None, logscale=True, ax=None, figsize=None,
+def probability_plot(data, weights=None, lower=None, upper=None, logscale=True, ax=None, figsize=None,
                     xlim=None, ylim=(0.01, 99.99), nyticks=15, title=None, xlabel=None, s=2, color='k',
                     grid=True, axis_xy=None, line=False, plot_style=None, custom_style=None, output_file=None,
-                    out_kws=None, **kwargs):
+                    out_kws=None, wt=None, **kwargs):
     """
     Create either a normal or a lognormal probability plot. This plot displays all the data
     values on a chart that illustrates the general distribution shape and the behavior of the
@@ -33,7 +33,8 @@ def probability_plot(data, wt=None, lower=None, upper=None, logscale=True, ax=No
     Parameters:
         data: Tidy (long-form) 1D data where a single column of the variable exists with each row
             is an observation. A pandas dataframe/series or numpy array can be passed.
-        wt: 1D dataframe, series, or numpy array of declustering weights for the data.
+        weights: 1D dataframe, series, or numpy array of declustering weights for the data.
+        wt: Deprecated, use ``weights``.
         lower (float): Lower trimming limits
         upper (float): Upper trimming limits
         ax (mpl.axis): Matplotlib axis to plot the figure
@@ -87,8 +88,10 @@ def probability_plot(data, wt=None, lower=None, upper=None, logscale=True, ax=No
     except ImportError:
         raise ImportError('Looks like probscale is not installed, use:\n' +
                           '>>> pip install probscale\n')
+    from ..utility.deprecation import renamed_argument
+    wt = renamed_argument('probability_plot', 'wt', wt, 'weights', weights)
     # Ensure valid VTK option
-    # Coerce the passed data and wt into a single pandas dataframe
+    # Coerce the passed data and weights into a single pandas dataframe
     if xlabel is None:
         xlabel = get_label(data)
     try:
@@ -103,10 +106,10 @@ def probability_plot(data, wt=None, lower=None, upper=None, logscale=True, ax=No
         try:
             wt = pd.DataFrame(data=wt)
             if wt.shape[1] != 1:
-                raise ValueError("The passed `wt` is not 1-D")
+                raise ValueError("The passed `weights` is not 1-D")
         except:
-            raise ValueError("Please ensure the passed `wt` can be coerced into a pandas"
-                             " dataframe (i.e., wt = pd.DataFrame(wt=wt)")
+            raise ValueError("Please ensure the passed `weights` can be coerced into a pandas"
+                             " dataframe (i.e., weights = pd.DataFrame(weights)")
     else:
         wt = pd.DataFrame(data=np.ones((len(data), 1)))
     data = pd.concat([data, wt], axis=1)
