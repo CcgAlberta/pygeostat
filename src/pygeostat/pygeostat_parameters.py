@@ -600,6 +600,25 @@ jdplots = {'axes.axisbelow': True, 'axes.edgecolor': 'k', 'axes.facecolor': 'whi
 fontparms = ['axes.labelsize', 'axes.titlesize', 'legend.fontsize', 'font.size', 'xtick.labelsize',
 			 'ytick.labelsize']
 
+def _installed_fonts(style):
+	"""The style with the fonts of ``font.family`` that are installed. The styles ask for Calibri, and matplotlib
+	warns for every text it draws with a font that is not installed; without any of them, ``sans-serif`` is used."""
+	from matplotlib import font_manager
+
+	def installed(family):
+		try:
+			font_manager.findfont(font_manager.FontProperties(family=family), fallback_to_default=False)
+		except ValueError:
+			return False
+		return True
+
+	if 'font.family' not in style:
+		return style
+	families = style['font.family']
+	families = [families] if isinstance(families, str) else list(families)
+	return dict(style, **{'font.family': [family for family in families if installed(family)] or ['sans-serif']})
+
+
 # Define a dictionary pointing to the right data
 plot_styles = {'nochanges': nochanges,
 				'darkcontent': darkcontent,
@@ -936,15 +955,12 @@ class PlotStyle(Parameters):
 		# Required in order to restore mlp rcParams
 		self._old_rcParams = self.mpl.rcParams.copy()
 		if style in (None, False):
-			if custom in (None, False):
-				self.mpl.rcParams.update(self)
-			else:
-				tempkwargs = self.copy()
+			tempkwargs = self.copy()
+			if custom not in (None, False):
 				tempkwargs.update(custom)
-				self.mpl.rcParams.update(tempkwargs)
 		else:
 			tempkwargs = self._generate(style, custom)
-			self.mpl.rcParams.update(tempkwargs)
+		self.mpl.rcParams.update(_installed_fonts(tempkwargs))
 
 	
 	def restore_defaults(self):
