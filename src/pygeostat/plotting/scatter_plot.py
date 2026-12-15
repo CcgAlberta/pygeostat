@@ -19,12 +19,12 @@ from ..utility.deprecation import warn_deprecated
 
 
 @set_plot_style
-def scatter_plot(x, y, wt=None, nmax=None, s=None, c=None, alpha=None, cmap=None, clim=None, cbar=False,
+def scatter_plot(x, y, weights=None, nmax=None, s=None, c=None, alpha=None, cmap=None, clim=None, cbar=False,
                 cbar_label=None, stat_blk=None, stat_xy=None, stat_ha=None, stat_fontsize=None,
                 roundstats=None, sigfigs=None, xlim=None, ylim=None, xlabel=None, ylabel=None, output_file=None, out_kws = None,
                 title=None, grid=None, axis_xy=None, label='_nolegend_', ax=None, figsize=None,
                 return_plot=False, logx=None, logy=None, hist=False, nbins=20, hist_color='0.9', hist_stat_blk=None,
-                plot_style=None, custom_style=None, **kwargs):
+                plot_style=None, custom_style=None, wt=None, **kwargs):
     '''
     Scatter plot that mimics the GSLIB scatter_plot program, providing summary statistics, kernel
     density estimate coloring, etc. NaN values are treated as null and removed from the plot and
@@ -35,8 +35,9 @@ def scatter_plot(x, y, wt=None, nmax=None, s=None, c=None, alpha=None, cmap=None
         y(np.ndarray or pd.Series): 1-D array with the variable to plot on the y-axis.
 
     Keyword arguments:
-        wt(np.ndarray or pd.DataFrame): 1-D array with weights that are used in the calculation of
+        weights(np.ndarray or pd.DataFrame): 1-D array with weights that are used in the calculation of
             displayed statistics.
+        wt: Deprecated, use ``weights``.
         s(float or np.ndarray or pd.Series): size of each scatter point. Based on
             Parameters['plotting.scatter_plot.s'] if None.
         c(color or np.ndarray or pd.Series): color of each scatter point, as an array or valid
@@ -88,7 +89,7 @@ def scatter_plot(x, y, wt=None, nmax=None, s=None, c=None, alpha=None, cmap=None
             right, each with its statistics beside it (the layout of Figure 9 of Castro Moreira, Costa
             and Deutsch, 2026). The histograms are drawn outside ``ax``, so leave room around it; with
             ``cbar`` the colour bar is drawn to the right of them. The histograms use all the data (not
-            ``nmax``) and ``wt``. With ``hist`` the axis limits that come from the data get a 3 percent
+            ``nmax``) and ``weights``. With ``hist`` the axis limits that come from the data get a 3 percent
             margin, so that the points at the edge are not cut in half, and a log axis needs values above
             zero: the statistics are then those of the natural logarithm (the ``'pearson'`` statistic of
             ``stat_blk`` is written ``rho_ln``)
@@ -136,6 +137,8 @@ def scatter_plot(x, y, wt=None, nmax=None, s=None, c=None, alpha=None, cmap=None
     from copy import deepcopy
     import pygeostat as gs
     from . utils import _set_stat_fontsize, _marginal_hists, _square_axes
+    from ..utility.deprecation import renamed_argument
+    wt = renamed_argument('scatter_plot', 'wt', wt, 'weights', weights)
     if isinstance(hist_stat_blk, str):
         hist_stat_blk = [hist_stat_blk]
     if hist and hist_stat_blk is not None and not set(hist_stat_blk) <= {'mean', 'std', 'var'}:
@@ -394,12 +397,12 @@ def scatter_plot(x, y, wt=None, nmax=None, s=None, c=None, alpha=None, cmap=None
 
 
 @set_plot_style
-def scatter_plots(data, variables=None, wt=None, labels=None, nmax=None, pad=0.0, s=None, c=None,
+def scatter_plots(data, variables=None, weights=None, labels=None, nmax=None, pad=0.0, s=None, c=None,
              alpha=None, cmap=None, clim=None, cbar=True, cbar_label=None,
              stat_blk=None, stat_xy=None, stat_ha=None, stat_fontsize=None,
              roundstats=None, sigfigs=None,
              grid=None, axis_xy=None, xlim=None, ylim=None, label='_nolegend_', output_file = None, out_kws = None,
-             figsize=None, plot_style=None, custom_style=None, **kwargs):
+             figsize=None, plot_style=None, custom_style=None, wt=None, **kwargs):
     '''
     Function which wraps the scatter_plot function, creating an upper matrix triangle of scatterplots
     for multiple variables.
@@ -412,10 +415,11 @@ def scatter_plots(data, variables=None, wt=None, labels=None, nmax=None, pad=0.0
 
     Keyword arguments:
         variables(str list): indicates the column names to treat as variables in data
-        wt(np.ndarray or pd.Series or str or bool): array with weights
+        weights(np.ndarray or pd.Series or str or bool): array with weights
             that are used in the calculation of displayed statistics. Alternatively, a str may
-            specify the weight column in lower. If data is a DataFile and data.wts is not None,
-            then wt=True may be used to apply those weights.
+            specify the weight column in data. If data is a DataFile and data.wts is not None,
+            then weights=True may be used to apply those weights.
+        wt: Deprecated, use ``weights``.
         labels(tuple or nvar-list): labels for data, which are drawn from data if None
         nmax (int): specify the maximum number of scatter points that should be displayed, which
             may be necessary due to the time-requirements of plotting many data. If specified,
@@ -496,7 +500,9 @@ def scatter_plots(data, variables=None, wt=None, labels=None, nmax=None, pad=0.0
     '''
     import pandas as pd
     import pygeostat as gs
-    # Parse the data, variables and wt inputs, returning appropriate inputs
+    from ..utility.deprecation import renamed_argument
+    wt = renamed_argument('scatter_plots', 'wt', wt, 'weights', weights)
+    # Parse the data, variables and weights inputs, returning appropriate inputs
     data, wt, labels = _handle_variables_wt(data, variables, wt, labels)
     nvar = data.shape[1]
     # Iterate over the pairs
@@ -504,7 +510,7 @@ def scatter_plots(data, variables=None, wt=None, labels=None, nmax=None, pad=0.0
     for i in np.arange(0, nvar-1):
         for j in np.arange(1, nvar):
                 if i < j:
-                    _, plot = scatter_plot(data.iloc[:, j], data.iloc[:, i], wt=wt, s=s, c=c,
+                    _, plot = scatter_plot(data.iloc[:, j], data.iloc[:, i], weights=wt, s=s, c=c,
                                       alpha=alpha, clim=clim, cmap=cmap, cbar=False, nmax=nmax,
                                       cbar_label=False, stat_blk=stat_blk, stat_xy=stat_xy,
                                       stat_fontsize=stat_fontsize, return_plot=True,
@@ -558,14 +564,14 @@ def scatter_plots(data, variables=None, wt=None, labels=None, nmax=None, pad=0.0
 
 
 @set_plot_style
-def scatter_plots_lu(lower, upper, lower_variables=None, upper_variables=None, lowwt=None, uppwt=None,
+def scatter_plots_lu(lower, upper, lower_variables=None, upper_variables=None, lower_weights=None, upper_weights=None,
                     lowlabels=None, upplabels=None, nmax=None,
                     pad=0.0, align_orient=False, titles=None, titlepads=None, titlesize=None,
                     s=None, c=None, alpha=None, cbar=True,
                     cbar_label=None, cmap=None, clim=None, stat_blk=None, stat_xy=None,
                     stat_ha=None, stat_fontsize=None, roundstats=None, sigfigs=None,
                     xlim=None, ylim=None, label='_nolegend_', output_file = None, out_kws = None,
-                    grid=True, axis_xy=None, figsize=None, return_handle=None, plot_style=None, custom_style=None, **kwargs):
+                    grid=True, axis_xy=None, figsize=None, return_handle=None, plot_style=None, custom_style=None, lowwt=None, uppwt=None, **kwargs):
     '''
     Function which wraps the scatter_plot function, creating an upper/lower matrix triangle of
     scatterplots for comparing the scatter of multiple variables in two data sets.
@@ -582,12 +588,13 @@ def scatter_plots_lu(lower, upper, lower_variables=None, upper_variables=None, l
     Keyword arguments:
         lower_variables(nvar-tuple str): indicates the column names to treat as variables in lower
         upper_variables(nvar-tuple str): indicates the column names to treat as variables in upper
-        lowwt(np.ndarray or pd.Series or str or bool): array with weights that are used in the
+        lower_weights(np.ndarray or pd.Series or str or bool): array with weights that are used in the
             calculation of displayed statistics for the lower data. Alternatively, a str may
-            specify the weight column in lower. If lower is a DataFile and lower.wt is not None,
-            then wt=True may be used to apply those weights.
-        uppwt(np.ndarray or pd.DataFrame or str or bool): see the description for
-            lowwt, although these weights are applied to upper.
+            specify the weight column in lower. If lower is a DataFile and lower.wts is not None,
+            then lower_weights=True may be used to apply those weights.
+        upper_weights(np.ndarray or pd.DataFrame or str or bool): see the description for
+            lower_weights, although these weights are applied to upper.
+        lowwt, uppwt: Deprecated, use ``lower_weights`` and ``upper_weights``.
         lowlabels(nvar-tuple str): labels for lower, which are drawn from lower if None
         upplabels(nvar-tuple str): labels for upper, which are drawn from upper if None
         nmax (int): specify the maximum number of scatter points that should be displayed, which
@@ -683,7 +690,10 @@ def scatter_plots_lu(lower, upper, lower_variables=None, upper_variables=None, l
     if return_handle is not None:
         warn_deprecated('', message='The return_handle argument of scatter_plots_lu has no effect and will be '
                                     'removed: the figure is always returned.')
-    # Parse the data, variables and wt inputs, returning appropriate inputs
+    from ..utility.deprecation import renamed_argument
+    lowwt = renamed_argument('scatter_plots_lu', 'lowwt', lowwt, 'lower_weights', lower_weights)
+    uppwt = renamed_argument('scatter_plots_lu', 'uppwt', uppwt, 'upper_weights', upper_weights)
+    # Parse the data, variables and weights inputs, returning appropriate inputs
     lower, lowwt, lowlabels = _handle_variables_wt(lower, lower_variables, lowwt, lowlabels)
     upper, uppwt, upplabels = _handle_variables_wt(upper, upper_variables, uppwt, upplabels)
     nvar = upper.shape[1]
@@ -695,7 +705,7 @@ def scatter_plots_lu(lower, upper, lower_variables=None, upper_variables=None, l
         axes[i][i].axis('off')
         for j in range(nvar):
             if i < j:
-                _, plot = scatter_plot(upper.iloc[:, j], upper.iloc[:, i], wt=uppwt, s=s, c=c, nmax=nmax,
+                _, plot = scatter_plot(upper.iloc[:, j], upper.iloc[:, i], weights=uppwt, s=s, c=c, nmax=nmax,
                                   alpha=alpha, clim=clim, cmap=cmap, cbar=False, cbar_label=False,
                                   stat_blk=stat_blk, stat_xy=stat_xy, stat_fontsize=stat_fontsize,
                                   stat_ha=stat_ha, roundstats=roundstats, sigfigs=sigfigs,
@@ -707,7 +717,7 @@ def scatter_plots_lu(lower, upper, lower_variables=None, upper_variables=None, l
                 else:
                     _tickoff(axes[i][j], xtickoff=True, ytickoff=True)
             elif i > j and align_orient:
-                _, plot = scatter_plot(lower.iloc[:, i], lower.iloc[:, j], wt=lowwt, s=s, c=c, nmax=nmax,
+                _, plot = scatter_plot(lower.iloc[:, i], lower.iloc[:, j], weights=lowwt, s=s, c=c, nmax=nmax,
                                   alpha=alpha, clim=clim, cmap=cmap, cbar=False, cbar_label=False,
                                   stat_blk=stat_blk, stat_xy=stat_xy, stat_fontsize=stat_fontsize,
                                   stat_ha=stat_ha, roundstats=roundstats, sigfigs=sigfigs,
@@ -723,7 +733,7 @@ def scatter_plots_lu(lower, upper, lower_variables=None, upper_variables=None, l
                 else:
                     _tickoff(axes[i][j], xtickoff=True, ytickoff=True)
             elif i > j and not align_orient:
-                _, plot = scatter_plot(lower.iloc[:, j], lower.iloc[:, i], wt=lowwt, s=s, c=c, nmax=nmax,
+                _, plot = scatter_plot(lower.iloc[:, j], lower.iloc[:, i], weights=lowwt, s=s, c=c, nmax=nmax,
                                   alpha=alpha, clim=clim, cmap=cmap, cbar=False, cbar_label=False,
                                   stat_blk=stat_blk, stat_xy=stat_xy, stat_fontsize=stat_fontsize,
                                   stat_ha=stat_ha, roundstats=roundstats, sigfigs=sigfigs,
@@ -809,22 +819,22 @@ def _handle_variables_wt(data, variables, wt, labels):
         if isinstance(data, gs.DataFile) or isinstance(data, pd.DataFrame):
             wt = data[wt].values
         else:
-            raise ValueError(('wt as column specifier is only valid if data is a DataFile'
+            raise ValueError(('weights as a column specifier is only valid if data is a DataFile'
                               ' or DataFrame'))
     elif isinstance(wt, bool):
         if isinstance(data, gs.DataFile):
             if wt:
                 if data.wts is None:
-                    raise ValueError('wt=True is only valid if data.wts is not None')
+                    raise ValueError('weights=True is only valid if data.wts is not None')
                 wt = data[data.wts].values
         else:
-            raise ValueError('wt as a boolean is only valid if data is a DataFile')
+            raise ValueError('weights as a boolean is only valid if data is a DataFile')
     elif wt is not None:
-        raise ValueError('invalid wt type!')
+        raise ValueError('invalid weights type!')
     if wt is not None:
         if wt.ndim > 1:
             if wt.shape[0] > 1:
-                raise ValueError('wt must be 1D!')
+                raise ValueError('weights must be 1D!')
             else:
                 wt = wt.flatten()
     # Variable handling
@@ -852,7 +862,7 @@ def _handle_variables_wt(data, variables, wt, labels):
     # Check the weights now that variables are assembled
     if wt is not None:
         if len(wt) != data.shape[0]:
-            raise ValueError('wt does not have the same number of obervations as data!')
+            raise ValueError('weights does not have the same number of obervations as data!')
 
     if labels is None:
         labels = data.columns
