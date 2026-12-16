@@ -1615,6 +1615,9 @@ def ExampleData(testfile, griddef=None, **kwargs):
 		* "partc": GSLIB datafile (small 2D dataset part C)
 		* "true": GSLIB datafile (Primary secondary data pairs)
 		* "ydata": GSLIB datafile (2D spatial seondary data with some primary data)
+		* "varmap": output of varmap.exe, the variogram map of a Gaussian realization with a major direction
+		  of N45 and ranges of 400 m and 100 m (data of the lesson on variogram anisotropy). Its lag grid is
+		  81 lags of 10 m (``81 -400 10``), given as the griddef
 
 	"""
 
@@ -1643,9 +1646,15 @@ def ExampleData(testfile, griddef=None, **kwargs):
 		'partc': 'partc.dat',
 		'true': 'true.dat',
 		'ydata': 'ydata.dat',
+		'varmap': 'varmap_lesson.out',
 	}
 	if testfile not in _testfiles:
 		raise ValueError("Invalida file name. Choose one of {}".format(list(_testfiles.keys())))
+
+	if testfile == 'varmap' and griddef is None:
+		# varmap.out has no coordinates: the lag grid of its parameter file (40 lags of 10 m in x and y)
+		from .grid_definition import GridDef
+		griddef = GridDef('81 -400.0 10.0\n81 -400.0 10.0\n1 0.0 1.0')
 
 	data_dir = os.path.abspath(os.path.join(os.path.dirname( __file__ ), r'example_data'))
 
