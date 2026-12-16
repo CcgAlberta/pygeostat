@@ -20,6 +20,7 @@ from .clip_plot import clip_plot, convex_hull, convex_hull_3d
 from .correlation_matrix_plot import correlation_matrix_plot
 from .variogram_plot import  variogram_plot
 from .variogram_plot_simulation import variogram_plot_simulation
+from .varmap_plot import varmap_plot, varmap_directions, read_varmap
 from .location_plot import location_plot
 from .grid_slice_plot import grid_slice_plot
 from .image_grid import image_grid
