@@ -1066,17 +1066,19 @@ def test_reproduction_plots_draw_the_realizations_in_the_same_light_grey():
 
 
 def test_accuracy_plot_shows_a_p_and_g(accuracy_plot_data):
-    """The statistics block has A, P and G in percent, as accsim gives them; without Gaussian
-    realizations or the data of the transform it says what P and G need, and MIK shows n/a."""
+    """The statistics block has A, P and G in percent, as accsim gives them: in original units
+    with a note that Gaussian units are better, or in Gaussian units without the note; MIK shows n/a."""
     truth, reals = accuracy_plot_data
+    _, original = gs.accsim(truth, reals)
     ax = gs.accuracy_plot(truth=truth, reals=reals)
     text = ax.texts[0].get_text()
-    assert '$P_{26}$ needs Gaussian realizations, pass reals_gaussian' in text
-    assert '$G_{26}$ needs $P_{26}$' in text and '$A_{26} = ' in text and 'n/a' not in text
+    assert '$P_{{26}} = {:0.1f}\\%$'.format(original['pre']) in text
+    assert '$G_{{26}} = {:0.1f}\\%$'.format(original['goo']) in text
+    assert 'original units' in text and 'Gaussian units are better' in text and 'n/a' not in text
     _, stats = gs.accsim(truth, reals, data=truth)
     ax = gs.accuracy_plot(truth=truth, reals=reals, data=truth)
     text = ax.texts[0].get_text()
-    assert 'n/a' not in text
+    assert 'n/a' not in text and 'original units' not in text
     assert '$A_{{26}} = {:0.1f}\\%$'.format(stats['acc']) in text
     assert '$P_{{26}} = {:0.1f}\\%$'.format(stats['pre']) in text
     assert '$G_{{26}} = {:0.1f}\\%$'.format(stats['goo']) in text
@@ -1088,13 +1090,15 @@ def test_accuracy_plot_shows_a_p_and_g(accuracy_plot_data):
 
 
 def test_accuracy_plot_says_g_is_undefined_for_a_negative_p(accuracy_plot_data):
-    """Realizations wider than the global variance give a negative P, and G is not defined for it"""
+    """Realizations wider than the global variance give a negative P, and G is undefined, in
+    Gaussian units and in original units"""
     truth, reals = accuracy_plot_data
     wide = reals * 3.0
-    ax = gs.accuracy_plot(truth=truth, reals=wide, reals_gaussian=wide)
-    text = ax.texts[0].get_text()
-    assert '$P_{26} = -' in text
-    assert '$G_{26}$ is not defined for $P_{26} < 0$' in text
+    for kwargs in ({'reals_gaussian': wide}, {}):
+        ax = gs.accuracy_plot(truth=truth, reals=wide, **kwargs)
+        text = ax.texts[0].get_text()
+        assert '$P_{26} = -' in text
+        assert '$G_{26}$ = undefined' in text
     plt.close('all')
 
 
