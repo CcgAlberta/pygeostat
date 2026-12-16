@@ -34,8 +34,17 @@ def accuracy_plot(truth=None, reals=None, mik_thresholds=None, acctype='sim', pr
 	  (``reals_gaussian``), or the data that the normal score transform was made from (``data``)
 	* ``G = 2 / (1/A + 1/P)``, the harmonic average of A and P. It lies between them
 
-	P and G are shown as n/a without ``reals_gaussian`` or ``data``, and for MIK (not available
-	yet). They replace the earlier accuracy, precision and goodness of pygeostat.
+	P and G are calculated in Gaussian units only, as the paper recommends: the variance of the
+	realizations in original units is misleading because of the proportional effect (high values
+	are more uncertain), while A uses only probabilities and is the same in both units. The
+	realizations must therefore be in Gaussian units, either given as ``reals_gaussian`` or
+	transformed here with the normal score table of ``data``. To transform values to Gaussian
+	units first, use the CCG program nscore (``gs.Program('nscore')``).
+
+	Without ``reals_gaussian`` or ``data`` the statistics block says what P needs (pass
+	``reals_gaussian``), and G says it needs P or, for a negative P, that it is not defined. For
+	MIK, P and G are shown as n/a (not available yet). They replace the earlier accuracy,
+	precision and goodness of pygeostat.
 
 	The definitions are those of Deutsch, C. V. (2026), Refresh on the Accuracy Plot and Measures of
 	Performance of Probabilistic Prediction, Paper 40, CCG Annual Report 28.
@@ -196,20 +205,28 @@ def accuracy_plot(truth=None, reals=None, mik_thresholds=None, acctype='sim', pr
 		grid = True
 	format_plot(ax, xlabel=xlabel, ylabel=ylabel, title=title,
 			  grid=grid, axis_xy=axis_xy, xlim=(0, 1.0), ylim=(0, 1.0))
+	# Both axes start at 0: lower the x tick labels so that the two 0.0 do not overlap at the origin
+	ax.tick_params(axis='x', pad=ax.xaxis.get_major_ticks()[0].get_pad() + 4)
 	if grid:
 		ax.grid(True, color='0.7', lw=0.6)
 		ax.set_axisbelow(True)
 	# Plot stats
 	if stat_blk:
+		if acctype.lower() == 'sim':
+			p_missing = '$P_{26}$ needs Gaussian realizations, pass reals_gaussian'
+			g_missing = ('$G_{26}$ is not defined for $P_{26} < 0$' if np.isfinite(statlist['pre'])
+						 else '$G_{26}$ needs $P_{26}$')
+		else:
+			p_missing, g_missing = '$P_{26} = n/a$', '$G_{26} = n/a$'
 		statlist = {'ndat': '$n = {}$'.format(ndat),
 					'nint': '$n_p = {}$'.format(len(x)),
 					'avgvar': '$U = {:0.3g}$'.format(statlist['avgvar']),
 					'mse': '$MSE = {:0.3g}$'.format(statlist['mse']),
 					'acc': r'$A_{{26}} = {:0.1f}\%$'.format(statlist['acc']),
 					'pre': r'$P_{{26}} = {:0.1f}\%$'.format(statlist['pre']) if np.isfinite(statlist['pre'])
-					else '$P_{26} = n/a$',
+					else p_missing,
 					'goo': r'$G_{{26}} = {:0.1f}\%$'.format(statlist['goo']) if np.isfinite(statlist['goo'])
-					else '$G_{26} = n/a$'}
+					else g_missing}
 		statsets = {'minimal': ['nint'],
 					'standard': ['ndat', 'nint', 'acc', 'pre', 'goo', 'avgvar', 'mse'],
 					"all": ['ndat', 'nint', 'acc', 'pre', 'goo', 'avgvar', 'mse']}

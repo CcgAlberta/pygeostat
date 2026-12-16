@@ -119,9 +119,12 @@ def accsim(truth, reals, pinc=None, reals_gaussian=None, data=None, weights=None
 
     * ``A = (1 - 2 * mean(max(0, p - t))) * 100``: between 0 and 100; intervals on or above the 1:1
       line add nothing, so only those below it lower A
-    * ``P = (1 - mean(local variance) / global variance) * 100``, in Gaussian units. It is negative
-      if the mean local variance is larger than the global variance, and is not clipped. The true
-      values are not used
+    * ``P = (1 - mean(local variance) / global variance) * 100``, in Gaussian units only (the
+      proportional effect makes the variance in original units misleading; A is the same in both).
+      Give the realizations in Gaussian units (``reals_gaussian``), or the data of their normal
+      score transform (``data``); the CCG program nscore (``gs.Program('nscore')``) transforms
+      values to Gaussian units. It is negative if the mean local variance is larger than the global
+      variance, and is not clipped. The true values are not used
     * ``G = 2 / (1/A + 1/P)``, the harmonic average of A and P, between them when both are positive
 
     .. seealso::
