@@ -200,6 +200,18 @@ def test_accuracy_plot_mik(plot_output_dir, accuracy_plot_data):
     assert os.path.isfile(output_file)
 
 
+def test_accuracy_plot_zero_tick_labels_do_not_overlap_at_the_origin(accuracy_plot_data):
+    """Both axes start at 0, and the x and y tick labels 0.0 must not draw over each other"""
+    truth, reals = accuracy_plot_data
+    ax = gs.accuracy_plot(truth=truth, reals=reals)
+    ax.figure.canvas.draw()
+    renderer = ax.figure.canvas.get_renderer()
+    zero_x = [t for t in ax.get_xticklabels() if t.get_text() == '0.0'][0].get_window_extent(renderer)
+    zero_y = [t for t in ax.get_yticklabels() if t.get_text() == '0.0'][0].get_window_extent(renderer)
+    assert not zero_x.overlaps(zero_y)
+    plt.close('all')
+
+
 def test_accuracy_plot_compare(accuracy_plot_data):
     """Test overlaying two models on one axis with labels"""
     truth, reals = accuracy_plot_data
@@ -1054,12 +1066,13 @@ def test_reproduction_plots_draw_the_realizations_in_the_same_light_grey():
 
 
 def test_accuracy_plot_shows_a_p_and_g(accuracy_plot_data):
-    """The statistics block has A, P and G in percent, as accsim gives them; P and G are n/a without
-    Gaussian realizations or the data of the transform, and MIK shows n/a too."""
+    """The statistics block has A, P and G in percent, as accsim gives them; without Gaussian
+    realizations or the data of the transform it says what P and G need, and MIK shows n/a."""
     truth, reals = accuracy_plot_data
     ax = gs.accuracy_plot(truth=truth, reals=reals)
     text = ax.texts[0].get_text()
-    assert '$P_{26} = n/a$' in text and '$G_{26} = n/a$' in text and '$A_{26} = ' in text
+    assert '$P_{26}$ needs Gaussian realizations, pass reals_gaussian' in text
+    assert '$G_{26}$ needs $P_{26}$' in text and '$A_{26} = ' in text and 'n/a' not in text
     _, stats = gs.accsim(truth, reals, data=truth)
     ax = gs.accuracy_plot(truth=truth, reals=reals, data=truth)
     text = ax.texts[0].get_text()
@@ -1071,6 +1084,17 @@ def test_accuracy_plot_shows_a_p_and_g(accuracy_plot_data):
     mikprobs = (reals[:, :, None] <= thresholds).mean(axis=1)
     ax = gs.accuracy_plot(truth=truth, reals=mikprobs, mik_thresholds=thresholds)
     assert '$P_{26} = n/a$' in ax.texts[0].get_text()
+    plt.close('all')
+
+
+def test_accuracy_plot_says_g_is_undefined_for_a_negative_p(accuracy_plot_data):
+    """Realizations wider than the global variance give a negative P, and G is not defined for it"""
+    truth, reals = accuracy_plot_data
+    wide = reals * 3.0
+    ax = gs.accuracy_plot(truth=truth, reals=wide, reals_gaussian=wide)
+    text = ax.texts[0].get_text()
+    assert '$P_{26} = -' in text
+    assert '$G_{26}$ is not defined for $P_{26} < 0$' in text
     plt.close('all')
 
 
