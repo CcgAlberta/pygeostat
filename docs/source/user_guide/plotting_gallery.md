@@ -213,6 +213,15 @@ Experimental and model variogram display.
 :::
 
 :::{grid-item-card}
+:link: ../api/plotting.html#pygeostat.plotting.varmap_plot
+:img-top: ../figures/PlottingGallery/varmap_plot.png
+
+**varmap_plot**
+
+Variogram map written by `varmap.exe`, Cartesian or polar.
+:::
+
+:::{grid-item-card}
 :link: ../api/plotting.html#pygeostat.plotting.accuracy_plot
 :img-top: ../figures/PlottingGallery/accuracy_plot.png
 
