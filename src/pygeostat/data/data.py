@@ -1652,7 +1652,7 @@ def ExampleData(testfile, griddef=None, **kwargs):
 		raise ValueError("Invalida file name. Choose one of {}".format(list(_testfiles.keys())))
 
 	if testfile == 'varmap' and griddef is None:
-		# varmap.out has no coordinates: the lag grid of its parameter file (40 lags of 10 m in x and y)
+		# varmap.out has no coordinates: the lag grid of its parameter file (81 lags of 10 m, 40 on each side of the zero lag, in x and y)
 		from .grid_definition import GridDef
 		griddef = GridDef('81 -400.0 10.0\n81 -400.0 10.0\n1 0.0 1.0')
 
