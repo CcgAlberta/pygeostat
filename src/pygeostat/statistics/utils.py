@@ -108,7 +108,7 @@ def near_positive_definite(input_matrix):
 
 
 def accsim(truth, reals, pinc=None, reals_gaussian=None, data=None, weights=None,
-           global_variance=1.0):
+           global_variance=None):
     """
     Calculates the proportion of locations where the true value falls within symmetric p-PI
     intervals when completing a jackknife study. A portion of the data is excluded from the
@@ -119,12 +119,14 @@ def accsim(truth, reals, pinc=None, reals_gaussian=None, data=None, weights=None
 
     * ``A = (1 - 2 * mean(max(0, p - t))) * 100``: between 0 and 100; intervals on or above the 1:1
       line add nothing, so only those below it lower A
-    * ``P = (1 - mean(local variance) / global variance) * 100``, in Gaussian units only (the
-      proportional effect makes the variance in original units misleading; A is the same in both).
-      Give the realizations in Gaussian units (``reals_gaussian``), or the data of their normal
-      score transform (``data``); the CCG program nscore (``gs.Program('nscore')``) transforms
-      values to Gaussian units. It is negative if the mean local variance is larger than the global
-      variance, and is not clipped. The true values are not used
+    * ``P = (1 - mean(local variance) / global variance) * 100``. Gaussian units give better
+      results (the proportional effect makes the variance in original units misleading, see the
+      paper below; A is the same in both): give the realizations in Gaussian units
+      (``reals_gaussian``), or the data of their normal score transform (``data``); the CCG
+      program nscore (``gs.Program('nscore')``) transforms values to Gaussian units. Without them
+      P is calculated in the units of ``reals``, with the variance of ``truth`` as the global
+      variance. It is negative if the mean local variance is larger than the global variance, and
+      is not clipped. The true values are not used for the local variances
     * ``G = 2 / (1/A + 1/P)``, the harmonic average of A and P, between them when both are positive
 
     .. seealso::
@@ -152,7 +154,9 @@ def accsim(truth, reals, pinc=None, reals_gaussian=None, data=None, weights=None
             ``reals_gaussian`` is None, the same transform is applied to ``reals`` to get Gaussian
             units for P and G
         weights: Declustering weights of ``data``, if the transform used them
-        global_variance (float): The variance of the transformed data, 1 for a normal score transform
+        global_variance (float): The global variance for P. If None, 1 in Gaussian units (the
+            variance of the data of a normal score transform) and the variance of ``truth`` in
+            the units of ``reals``
 
     Returns:
         propavg (pd.DataFrame): Dataframe with the calculated probability intervals and the
@@ -160,8 +164,7 @@ def accsim(truth, reals, pinc=None, reals_gaussian=None, data=None, weights=None
 
     Returns:
         sumstats (dict): Dictionary containing the average variance (U), mean squared error (MSE),
-        accuracy (acc, A), precision (pre, P) and goodness (goo, G). P and G are NaN without
-        ``reals_gaussian`` or ``data``
+        accuracy (acc, A), precision (pre, P) and goodness (goo, G). G is NaN for a negative P
 
     """
     import pandas as pd
@@ -172,22 +175,29 @@ def accsim(truth, reals, pinc=None, reals_gaussian=None, data=None, weights=None
         raise ValueError("The argument `reals` must be a pd.DataFrame or np.matrix")
     if pinc is None:
         pinc = default_probability_increment(len(truth))
-    if not global_variance > 0:
+    if global_variance is not None and not global_variance > 0:
         raise ValueError("`global_variance` must be positive")
-    gaussian_variances = None
     if isinstance(reals_gaussian, pd.DataFrame):
         reals_gaussian = reals_gaussian.values
     if reals_gaussian is not None:
         if len(reals_gaussian) != len(reals) or any(
                 np.shape(g) != np.shape(r) for g, r in zip(reals_gaussian, reals)):
             raise ValueError("`reals_gaussian` must have the shape of `reals`, {}".format(reals.shape))
-        gaussian_variances = [np.var(np.asarray(g, dtype=float)) for g in reals_gaussian]
+        local_variances = [np.var(np.asarray(g, dtype=float)) for g in reals_gaussian]
     elif data is not None:
         table = _normal_score_table(data, weights)
         # Row by row, so locations with different numbers of realizations work too
-        gaussian_variances = [np.var(np.interp(np.asarray(r, dtype=float), *table)) for r in reals]
+        local_variances = [np.var(np.interp(np.asarray(r, dtype=float), *table)) for r in reals]
+    else:
+        local_variances = [np.var(np.asarray(r, dtype=float)) for r in reals]
+        if global_variance is None:
+            global_variance = np.var(truth)
+            if not global_variance > 0:
+                raise ValueError("The true values are all equal: give `global_variance`")
+    if global_variance is None:
+        global_variance = 1.0
     pints, propindic, variances = _interval_responses(truth, reals, pinc)
-    return _accuracy_summary(pints, propindic, variances, gaussian_variances, global_variance)
+    return _accuracy_summary(pints, propindic, variances, local_variances, global_variance)
 
 
 def default_probability_increment(ndata):
@@ -273,11 +283,12 @@ def _truth_1d(truth):
     return truth
 
 
-def _accuracy_summary(pints, propindic, variances, gaussian_variances=None, global_variance=1.0):
+def _accuracy_summary(pints, propindic, variances, local_variances=None, global_variance=1.0):
     """
     Fraction of the true values inside each probability interval, and the summary statistics
     returned by accsim and accmik: the accuracy A, precision P and goodness G (percent) of
-    Clayton Deutsch. P and G need the local variances in Gaussian units (``gaussian_variances``).
+    Clayton Deutsch. P and G need the local variances (``local_variances``, in Gaussian units for
+    the best results) and are NaN without them.
     """
     import pandas as pd
     fracin = np.array([np.mean(propindic[pint]) for pint in pints])
@@ -286,8 +297,8 @@ def _accuracy_summary(pints, propindic, variances, gaussian_variances=None, glob
     accuracy = 100 * (1 - 2 * np.mean(np.maximum(0, -excess)))
     precision = np.nan
     goodness = np.nan
-    if gaussian_variances is not None:
-        precision = 100 * (1 - np.mean(gaussian_variances) / global_variance)
+    if local_variances is not None:
+        precision = 100 * (1 - np.mean(local_variances) / global_variance)
         # The harmonic average is not defined for a negative P, and is 0 when A or P is 0
         if precision == 0 or accuracy == 0:
             goodness = 0.0

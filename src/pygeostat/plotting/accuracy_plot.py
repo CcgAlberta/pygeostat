@@ -16,7 +16,7 @@ def accuracy_plot(truth=None, reals=None, mik_thresholds=None, acctype='sim', pr
 		   figsize=None, title=None, xlabel=None, ylabel=None, stat_blk='standard',
 		   stat_xy=(.95, .05), stat_fontsize=None, ms=40, color=None, label=None,
 		   grid=None, axis_xy=None, ax=None, plot_style=None, custom_style=None, output_file=None,
-		   reals_gaussian=None, data=None, weights=None, global_variance=1.0, **kwargs):
+		   reals_gaussian=None, data=None, weights=None, global_variance=None, **kwargs):
 	"""
 	Accuracy plot based on probability intervals quantified using an estimation technique e.g kriging.
 	The distribution at each location is given either by realizations or by MIK probabilities.
@@ -28,23 +28,25 @@ def accuracy_plot(truth=None, reals=None, mik_thresholds=None, acctype='sim', pr
 
 	* ``A = (1 - 2 * mean(max(0, p - t))) * 100``: 0 to 100. Points at or above the 1:1 line add
 	  nothing; only points below it lower A
-	* ``P = (1 - mean(local variance) / global variance) * 100``, with the variances in Gaussian
-	  units. It is negative if the mean local variance is larger than the global variance (it is not
-	  clipped). The true values are not used. Give the realizations in Gaussian units
-	  (``reals_gaussian``), or the data that the normal score transform was made from (``data``)
+	* ``P = (1 - mean(local variance) / global variance) * 100``. It is negative if the mean local
+	  variance is larger than the global variance (it is not clipped). The true values are not
+	  used for the local variances
 	* ``G = 2 / (1/A + 1/P)``, the harmonic average of A and P. It lies between them
 
-	P and G are calculated in Gaussian units only, as the paper recommends: the variance of the
-	realizations in original units is misleading because of the proportional effect (high values
-	are more uncertain), while A uses only probabilities and is the same in both units. The
-	realizations must therefore be in Gaussian units, either given as ``reals_gaussian`` or
-	transformed here with the normal score table of ``data``. To transform values to Gaussian
-	units first, use the CCG program nscore (``gs.Program('nscore')``).
+	P and G can be calculated in Gaussian units or in the units of ``reals``. Gaussian units give
+	better results, as the paper recommends: the variance of the realizations in original units
+	is misleading because of the proportional effect (high values are more uncertain), while A
+	uses only probabilities and is the same in both units. For Gaussian units give the
+	realizations as ``reals_gaussian``, or give the data that the normal score transform was made
+	from as ``data`` and the realizations are transformed here with its normal score table. To
+	transform values to Gaussian units first, use the CCG program nscore
+	(``gs.Program('nscore')``).
 
-	Without ``reals_gaussian`` or ``data`` the statistics block says what P needs (pass
-	``reals_gaussian``), and G says it needs P or, for a negative P, that it is not defined. For
-	MIK, P and G are shown as n/a (not available yet). They replace the earlier accuracy,
-	precision and goodness of pygeostat.
+	Without ``reals_gaussian`` and ``data``, P and G are calculated in the units of ``reals``, with
+	the variance of ``truth`` as the global variance (or ``global_variance``), and the statistics
+	block says that Gaussian units give better results. For a negative P the block shows it and G
+	is undefined. For MIK, P and G are shown as n/a (not available yet). They replace the earlier
+	accuracy, precision and goodness of pygeostat.
 
 	The definitions are those of Deutsch, C. V. (2026), Refresh on the Accuracy Plot and Measures of
 	Performance of Probabilistic Prediction, Paper 40, CCG Annual Report 28.
@@ -103,11 +105,13 @@ def accuracy_plot(truth=None, reals=None, mik_thresholds=None, acctype='sim', pr
 		custom_style (dict): Alter some of the predefined parameters in the ``plot_style`` selected.
 		output_file (str): Output figure file name and location
 		reals_gaussian: The realizations in Gaussian units (before the back transform), the same shape
-			as ``reals``, for P and G
+			as ``reals``, for P and G in Gaussian units
 		data: The data values that the normal score transform of the simulation was made from. If
-			``reals_gaussian`` is None, the same transform is applied to ``reals`` for P and G
+			``reals_gaussian`` is None, the same transform is applied to ``reals`` for P and G in
+			Gaussian units
 		weights: Declustering weights of ``data``, if the transform used them
-		global_variance (float): Variance of the transformed data, 1 for a normal score transform
+		global_variance (float): The global variance for P. If None, 1 in Gaussian units (the variance
+			of the data of a normal score transform) and the variance of ``truth`` in the units of ``reals``
 		**kwargs: Optional permissible keyword arguments to pass to
 			:func:`gs.export_image() <pygeostat.plotting.export_image.export_image>`
 
@@ -213,11 +217,10 @@ def accuracy_plot(truth=None, reals=None, mik_thresholds=None, acctype='sim', pr
 	# Plot stats
 	if stat_blk:
 		if acctype.lower() == 'sim':
-			p_missing = '$P_{26}$ needs Gaussian realizations, pass reals_gaussian'
-			g_missing = ('$G_{26}$ is not defined for $P_{26} < 0$' if np.isfinite(statlist['pre'])
-						 else '$G_{26}$ needs $P_{26}$')
+			p_missing, g_missing = '$P_{26}$ = undefined', '$G_{26}$ = undefined'
 		else:
 			p_missing, g_missing = '$P_{26} = n/a$', '$G_{26} = n/a$'
+		original_units = acctype.lower() == 'sim' and reals_gaussian is None and data is None
 		statlist = {'ndat': '$n = {}$'.format(ndat),
 					'nint': '$n_p = {}$'.format(len(x)),
 					'avgvar': '$U = {:0.3g}$'.format(statlist['avgvar']),
@@ -226,10 +229,14 @@ def accuracy_plot(truth=None, reals=None, mik_thresholds=None, acctype='sim', pr
 					'pre': r'$P_{{26}} = {:0.1f}\%$'.format(statlist['pre']) if np.isfinite(statlist['pre'])
 					else p_missing,
 					'goo': r'$G_{{26}} = {:0.1f}\%$'.format(statlist['goo']) if np.isfinite(statlist['goo'])
-					else g_missing}
+					else g_missing,
+					'units': '$P_{26}$, $G_{26}$: original units,\nGaussian units are better'}
 		statsets = {'minimal': ['nint'],
 					'standard': ['ndat', 'nint', 'acc', 'pre', 'goo', 'avgvar', 'mse'],
 					"all": ['ndat', 'nint', 'acc', 'pre', 'goo', 'avgvar', 'mse']}
+		if original_units:
+			for name in ('standard', 'all'):
+				statsets[name].insert(statsets[name].index('goo') + 1, 'units')
 		# Get the stat block text
 		txtstats, stat_xy, ha, va = get_statblk(stat_blk, statsets, statlist, stat_xy)
 		if label is not None:
