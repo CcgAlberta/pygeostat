@@ -8,11 +8,23 @@ on:
       - 'src/pygeostat/**'
       - 'tests/**.py'
       - '.github/workflows/ContinuousIntegration.yml'
+      - 'pyproject.toml'
+      - 'uv.lock'
   pull_request:
     branches:
       - "**"
 
 jobs:
+  CheckLock:
+      runs-on: ubuntu-latest
+      steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v10
+
+      - name: Check uv.lock is up to date with pyproject.toml
+        run: uv lock --check
+
   IntegrationTest:
       runs-on: [windows-latest]
       strategy:
