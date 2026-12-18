@@ -502,6 +502,25 @@ def test_correlation_matrix_plot_lower(plot_output_dir, correlation_matrix_data)
     assert os.path.isfile(output_file)
 
 
+def test_correlation_matrix_plot_lower_labels_name_the_variables_of_each_cell(correlation_matrix_data):
+    """Each drawn cell of the lower matrix is the correlation of the two variables named on its row and column
+    (never a variable with itself), and the names can be given as ticklabels."""
+    for kwargs in ({}, {'ticklabels': ['a', 'b', 'c', 'd']}):
+        _, ax = plt.subplots(1, 1)
+        gs.correlation_matrix_plot(correlation_matrix_data, lower_matrix=True, annotation=True, ax=ax, **kwargs)
+        ax.figure.canvas.draw()
+        names = kwargs.get('ticklabels', list(correlation_matrix_data.columns))
+        xlabels, ylabels = [t.get_text() for t in ax.get_xticklabels()], [t.get_text() for t in ax.get_yticklabels()]
+        assert xlabels == names[:-1] and ylabels == names[1:]
+        cells = np.ma.asarray(ax.collections[0].get_array()).ravel().reshape(len(xlabels), len(ylabels))
+        corr = pd.DataFrame(correlation_matrix_data.values, index=names, columns=names)
+        for row in range(len(ylabels)):
+            for col in range(row + 1):
+                assert ylabels[row] != xlabels[col]
+                assert cells[row, col] == pytest.approx(corr.loc[ylabels[row], xlabels[col]])
+        plt.close('all')
+
+
 def test_scatter_plot_simple(plot_output_dir, histogram_plot_data):
     """Test the capability of plotting a scatter plot with probability density"""
     output_file = os.path.join(plot_output_dir, 'scatter_plot_test.png')
