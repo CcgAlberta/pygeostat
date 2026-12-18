@@ -107,3 +107,51 @@ def test_set_plot_style_restores_the_rc_parameters_after_a_plot_drawn_inside_ano
         with pytest.raises(RuntimeError):
             broken(custom_style={'xtick.labelsize': 7})
         assert mpl.rcParams['xtick.labelsize'] == 33
+
+
+def _font_with_embedded_bitmaps():
+    """A (family, file) of an installed font that has embedded bitmaps (the Calibri of Windows 11, Geneva on a Mac), or None"""
+    from matplotlib import font_manager, ft2font
+    for font in font_manager.fontManager.ttflist:
+        if font.name != 'DejaVu Sans' and ft2font.FT2Font(font.fname).num_fixed_sizes > 0:
+            return font.name, font.fname
+    return None
+
+
+def test_a_font_with_embedded_bitmaps_is_not_used_by_the_plot_styles(monkeypatch):
+    """matplotlib draws almost no text with a font at the pixel sizes that its embedded bitmaps cover, so such a font
+    is left out of font.family with a warning, and the other fonts are kept."""
+    from matplotlib import font_manager
+    from pygeostat import pygeostat_parameters
+    from pygeostat.pygeostat_parameters import _has_embedded_bitmaps, _installed_fonts
+
+    dejavu_sans = font_manager.findfont('DejaVu Sans')
+    assert not _has_embedded_bitmaps(dejavu_sans)
+
+    monkeypatch.setattr(pygeostat_parameters, '_has_embedded_bitmaps', lambda path: path == dejavu_sans)
+    with pytest.warns(UserWarning, match='embedded bitmaps'):
+        assert _installed_fonts({'font.family': 'DejaVu Sans'}) == {'font.family': ['sans-serif']}
+    with pytest.warns(UserWarning, match='embedded bitmaps'):
+        assert _installed_fonts({'font.family': ['DejaVu Sans', 'DejaVu Serif']}) == {'font.family': ['DejaVu Serif']}
+    with warnings.catch_warnings():
+        warnings.simplefilter('error')
+        assert _installed_fonts({'font.family': 'DejaVu Serif'}) == {'font.family': ['DejaVu Serif']}
+
+
+def test_a_plot_does_not_use_an_installed_font_with_embedded_bitmaps():
+    """With a real font that has embedded bitmaps (not on every computer), the text of a plot is drawn in another font"""
+    import matplotlib.pyplot as plt
+    import pygeostat as gs
+    from matplotlib import font_manager
+
+    found = _font_with_embedded_bitmaps()
+    if found is None:
+        pytest.skip('no installed font with embedded bitmaps')
+    family, path = found
+    data = gs.ExampleData('3d_estimate')
+    with pytest.warns(UserWarning, match='embedded bitmaps'):
+        ax = gs.validation_plot(data.data['Estimate'], data.data['True'], custom_style={'font.family': family})
+    ax.figure.canvas.draw()
+    for text in ax.get_xticklabels() + [ax.xaxis.label]:
+        assert font_manager.findfont(text.get_fontproperties()) != path
+    plt.close('all')
