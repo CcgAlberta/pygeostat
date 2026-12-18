@@ -43,6 +43,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `scatter_plot()`, `scatter_plots()` and `scatter_plots_lu()` take `plot_style` and `custom_style`, which were passed on to matplotlib and raised an error
 - `pit_plot()` takes `plot_style` and `custom_style`; its `cust_style` was never applied and is deprecated (it now works, with a warning). Its docstring says it returns the axis, which it always did
 - `Viewer.set_axis_ticks()`: a spacing with no round multiple (for example 525, or 7) is refused with an explanation; it was accepted and drawn with a spacing such as 20000000
+- The plot styles do not use a font that has embedded bitmaps (the Calibri of Windows 11, for example) and warn when they skip one. At the pixel sizes that the bitmaps cover, matplotlib drew only a small part of the text with such a font, so the tick numbers and axis labels were missing from plots shown on screen (about 100 dpi), while files saved at 300 dpi were fine. `sans-serif` is used instead.
 
 ### Changed
 - `pit_plot()` with an orientation other than `'xz'` or `'yz'` and `variogram_plot()` without the distance, variogram or index column, or with an index that is not in the data, raise a `ValueError` instead of printing a message and returning `None`
