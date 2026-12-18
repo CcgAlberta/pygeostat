@@ -123,18 +123,18 @@ def test_a_font_with_embedded_bitmaps_is_not_used_by_the_plot_styles(monkeypatch
     is left out of font.family with a warning, and the other fonts are kept."""
     from matplotlib import font_manager
     from pygeostat import pygeostat_parameters
-    from pygeostat.pygeostat_parameters import _has_embedded_bitmaps, _installed_fonts
+    from pygeostat.pygeostat_parameters import _has_embedded_bitmaps, _installed_fonts, _warn_font_skipped
 
     dejavu_sans = font_manager.findfont('DejaVu Sans')
     assert not _has_embedded_bitmaps(dejavu_sans)
 
     monkeypatch.setattr(pygeostat_parameters, '_has_embedded_bitmaps', lambda path: path == dejavu_sans)
+    _warn_font_skipped.cache_clear()
     with pytest.warns(UserWarning, match='embedded bitmaps'):
         assert _installed_fonts({'font.family': 'DejaVu Sans'}) == {'font.family': ['sans-serif']}
-    with pytest.warns(UserWarning, match='embedded bitmaps'):
-        assert _installed_fonts({'font.family': ['DejaVu Sans', 'DejaVu Serif']}) == {'font.family': ['DejaVu Serif']}
-    with warnings.catch_warnings():
+    with warnings.catch_warnings():             # a style is applied for every plot: the warning comes once
         warnings.simplefilter('error')
+        assert _installed_fonts({'font.family': ['DejaVu Sans', 'DejaVu Serif']}) == {'font.family': ['DejaVu Serif']}
         assert _installed_fonts({'font.family': 'DejaVu Serif'}) == {'font.family': ['DejaVu Serif']}
 
 
@@ -149,6 +149,8 @@ def test_a_plot_does_not_use_an_installed_font_with_embedded_bitmaps():
         pytest.skip('no installed font with embedded bitmaps')
     family, path = found
     data = gs.ExampleData('3d_estimate')
+    from pygeostat.pygeostat_parameters import _warn_font_skipped
+    _warn_font_skipped.cache_clear()
     with pytest.warns(UserWarning, match='embedded bitmaps'):
         ax = gs.validation_plot(data.data['Estimate'], data.data['True'], custom_style={'font.family': family})
     ax.figure.canvas.draw()

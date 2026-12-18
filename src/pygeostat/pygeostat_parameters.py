@@ -609,6 +609,13 @@ def _has_embedded_bitmaps(path):
 	return ft2font.FT2Font(path).num_fixed_sizes > 0
 
 
+@lru_cache(maxsize=None)
+def _warn_font_skipped(family):
+	"""Once for each font: a style is applied for every plot, and the warning would be printed every time"""
+	warnings.warn("The font {} has embedded bitmaps, with which matplotlib does not draw the text at some "
+				  "sizes: it is not used".format(family))
+
+
 def _installed_fonts(style):
 	"""The style with the fonts of ``font.family`` that are installed and that matplotlib can draw. The styles ask for
 	Calibri, and matplotlib warns for every text it draws with a font that is not installed; without any usable
@@ -621,8 +628,7 @@ def _installed_fonts(style):
 		except ValueError:
 			return False
 		if _has_embedded_bitmaps(path):
-			warnings.warn("The font {} has embedded bitmaps, with which matplotlib does not draw the text at some "
-						  "sizes: it is not used".format(family))
+			_warn_font_skipped(family)
 			return False
 		return True
 
