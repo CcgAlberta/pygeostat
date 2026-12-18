@@ -118,9 +118,22 @@ def _font_with_embedded_bitmaps():
     return None
 
 
+@pytest.mark.parametrize('version, breaks', [('3.10.9', False), ('3.11.0', True), ('3.11.2', True), ('3.11.3', False),
+                                            ('3.11.3.dev5+g1a2b3c', False), ('3.12.0.dev129+ga98ad4ea7', False)])
+def test_only_the_matplotlib_versions_that_cannot_draw_bitmap_fonts_skip_them(monkeypatch, version, breaks):
+    """matplotlib 3.11.0 to 3.11.2 draw only a small part of the text of a font at the sizes of its embedded bitmaps
+    (matplotlib issue 32063); the 3.10 versions and 3.11.3 draw it"""
+    import matplotlib
+    from pygeostat.pygeostat_parameters import _bitmap_fonts_break_text
+
+    monkeypatch.setattr(matplotlib, '__version__', version)
+    assert _bitmap_fonts_break_text() == breaks
+
+
 def test_a_font_with_embedded_bitmaps_is_not_used_by_the_plot_styles(monkeypatch):
-    """matplotlib draws almost no text with a font at the pixel sizes that its embedded bitmaps cover, so such a font
-    is left out of font.family with a warning, and the other fonts are kept."""
+    """With a matplotlib that cannot draw it, a font with embedded bitmaps is left out of font.family with a warning
+    (once), and the other fonts are kept; a matplotlib that can draw it keeps the font."""
+    import matplotlib
     from matplotlib import font_manager
     from pygeostat import pygeostat_parameters
     from pygeostat.pygeostat_parameters import _has_embedded_bitmaps, _installed_fonts, _warn_font_skipped
@@ -129,6 +142,12 @@ def test_a_font_with_embedded_bitmaps_is_not_used_by_the_plot_styles(monkeypatch
     assert not _has_embedded_bitmaps(dejavu_sans)
 
     monkeypatch.setattr(pygeostat_parameters, '_has_embedded_bitmaps', lambda path: path == dejavu_sans)
+    monkeypatch.setattr(matplotlib, '__version__', '3.10.9')
+    with warnings.catch_warnings():
+        warnings.simplefilter('error')
+        assert _installed_fonts({'font.family': 'DejaVu Sans'}) == {'font.family': ['DejaVu Sans']}
+
+    monkeypatch.setattr(matplotlib, '__version__', '3.11.2')
     _warn_font_skipped.cache_clear()
     with pytest.warns(UserWarning, match='embedded bitmaps'):
         assert _installed_fonts({'font.family': 'DejaVu Sans'}) == {'font.family': ['sans-serif']}
@@ -139,17 +158,20 @@ def test_a_font_with_embedded_bitmaps_is_not_used_by_the_plot_styles(monkeypatch
 
 
 def test_a_plot_does_not_use_an_installed_font_with_embedded_bitmaps():
-    """With a real font that has embedded bitmaps (not on every computer), the text of a plot is drawn in another font"""
+    """With a real font that has embedded bitmaps (not on every computer) and a matplotlib that cannot draw it, the text
+    of a plot is drawn in another font"""
     import matplotlib.pyplot as plt
     import pygeostat as gs
     from matplotlib import font_manager
+    from pygeostat.pygeostat_parameters import _bitmap_fonts_break_text, _warn_font_skipped
 
+    if not _bitmap_fonts_break_text():
+        pytest.skip('this matplotlib draws fonts with embedded bitmaps')
     found = _font_with_embedded_bitmaps()
     if found is None:
         pytest.skip('no installed font with embedded bitmaps')
     family, path = found
     data = gs.ExampleData('3d_estimate')
-    from pygeostat.pygeostat_parameters import _warn_font_skipped
     _warn_font_skipped.cache_clear()
     with pytest.warns(UserWarning, match='embedded bitmaps'):
         ax = gs.validation_plot(data.data['Estimate'], data.data['True'], custom_style={'font.family': family})

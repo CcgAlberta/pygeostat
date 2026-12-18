@@ -601,10 +601,16 @@ jdplots = {'axes.axisbelow': True, 'axes.edgecolor': 'k', 'axes.facecolor': 'whi
 fontparms = ['axes.labelsize', 'axes.titlesize', 'legend.fontsize', 'font.size', 'xtick.labelsize',
 			 'ytick.labelsize']
 
+def _bitmap_fonts_break_text():
+	"""Whether this matplotlib draws only a small part of the text of a font at the pixel sizes of its embedded bitmaps
+	(matplotlib 3.11.0 to 3.11.2, matplotlib issue 32063; the 3.10 versions and the fix for 3.11.3 draw it)"""
+	from packaging.version import Version
+	return (3, 11, 0) <= Version(mpl.__version__).release < (3, 11, 3)
+
+
 @lru_cache(maxsize=None)
 def _has_embedded_bitmaps(path):
-	"""Whether the font file has embedded bitmaps. At the pixel sizes that they cover, FreeType uses them instead of the
-	outlines and matplotlib draws only a small part of the text (the Calibri of Windows 11 loses its digits at 11 pt and 100 dpi)"""
+	"""Whether the font file has embedded bitmaps (the Calibri of Windows 11 loses its digits at 11 pt and 100 dpi)"""
 	from matplotlib import ft2font
 	return ft2font.FT2Font(path).num_fixed_sizes > 0
 
@@ -612,14 +618,14 @@ def _has_embedded_bitmaps(path):
 @lru_cache(maxsize=None)
 def _warn_font_skipped(family):
 	"""Once for each font: a style is applied for every plot, and the warning would be printed every time"""
-	warnings.warn("The font {} has embedded bitmaps, with which matplotlib does not draw the text at some "
-				  "sizes: it is not used".format(family))
+	warnings.warn("The font {} has embedded bitmaps, with which matplotlib {} does not draw the text at some "
+				  "sizes (matplotlib issue 32063): it is not used".format(family, mpl.__version__))
 
 
 def _installed_fonts(style):
 	"""The style with the fonts of ``font.family`` that are installed and that matplotlib can draw. The styles ask for
 	Calibri, and matplotlib warns for every text it draws with a font that is not installed; without any usable
-	font, ``sans-serif`` is used."""
+	font, ``sans-serif`` is used. A font with embedded bitmaps is not used by the matplotlib versions that cannot draw it."""
 	from matplotlib import font_manager
 
 	def installed(family):
@@ -627,7 +633,7 @@ def _installed_fonts(style):
 			path = font_manager.findfont(font_manager.FontProperties(family=family), fallback_to_default=False)
 		except ValueError:
 			return False
-		if _has_embedded_bitmaps(path):
+		if _bitmap_fonts_break_text() and _has_embedded_bitmaps(path):
 			_warn_font_skipped(family)
 			return False
 		return True
