@@ -11,6 +11,7 @@
 
 import os
 from collections.abc import MutableMapping
+from functools import lru_cache
 import warnings
 
 # Validation functions for parameters
@@ -600,15 +601,28 @@ jdplots = {'axes.axisbelow': True, 'axes.edgecolor': 'k', 'axes.facecolor': 'whi
 fontparms = ['axes.labelsize', 'axes.titlesize', 'legend.fontsize', 'font.size', 'xtick.labelsize',
 			 'ytick.labelsize']
 
+@lru_cache(maxsize=None)
+def _has_embedded_bitmaps(path):
+	"""Whether the font file has embedded bitmaps. At the pixel sizes that they cover, FreeType uses them instead of the
+	outlines and matplotlib draws only a small part of the text (the Calibri of Windows 11 loses its digits at 11 pt and 100 dpi)"""
+	from matplotlib import ft2font
+	return ft2font.FT2Font(path).num_fixed_sizes > 0
+
+
 def _installed_fonts(style):
-	"""The style with the fonts of ``font.family`` that are installed. The styles ask for Calibri, and matplotlib
-	warns for every text it draws with a font that is not installed; without any of them, ``sans-serif`` is used."""
+	"""The style with the fonts of ``font.family`` that are installed and that matplotlib can draw. The styles ask for
+	Calibri, and matplotlib warns for every text it draws with a font that is not installed; without any usable
+	font, ``sans-serif`` is used."""
 	from matplotlib import font_manager
 
 	def installed(family):
 		try:
-			font_manager.findfont(font_manager.FontProperties(family=family), fallback_to_default=False)
+			path = font_manager.findfont(font_manager.FontProperties(family=family), fallback_to_default=False)
 		except ValueError:
+			return False
+		if _has_embedded_bitmaps(path):
+			warnings.warn("The font {} has embedded bitmaps, with which matplotlib does not draw the text at some "
+						  "sizes: it is not used".format(family))
 			return False
 		return True
 
