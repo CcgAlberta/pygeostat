@@ -168,7 +168,9 @@ the panel and changes nothing.
 
 **Slicer.** One plane for the whole scene. Tick **Enable slicer** and move the plane with the Origin X,
 Y and Z sliders, tilt it with the Normal X, Y and Z sliders, or press **XY**, **XZ** or **YZ** to face
-it along an axis. Block layers then show only the cut through the plane, and the drill holes are
+it along an axis. **Along normal** slides the plane straight along its own normal and keeps its tilt (its
+value is the distance of the plane from (0, 0, 0) measured along the normal, in the units of your data,
+and its range is what the scene covers in that direction). Block layers then show only the cut through the plane, and the drill holes are
 hidden. **Show drill holes on slice** shows the holes that cross the plane: only the holes whose tube
 reaches it, and of those the part within the **Tolerance** (the thickness, in the units of your data,
 of the band around the plane). The cut follows the sliders as you drag them.
