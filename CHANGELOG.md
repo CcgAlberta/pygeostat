@@ -44,6 +44,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The statistics block of `validation_plot()` shows the mean squared error (`MSE`) where it showed the root mean squared error (`RMSE`)
 - Plots that use the shared options draw tick marks by default (4 points, pointing outwards). The plot styles had no major tick marks before; set `gs.Parameters['plotting.ticks'] = False` or pass `ticks=False` to get the old look
 - The realizations of the histogram and variogram reproduction plots are drawn in a lighter grey by default (`simclr` `'0.5'`, `alpha` `0.3`)
+- 3D layer panel: an **Along normal** slider moves the slicer's plane along its own normal, keeping its tilt
 
 ## [1.2.0] - 2025-06-25
 
