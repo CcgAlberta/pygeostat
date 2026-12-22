@@ -21,6 +21,16 @@ from .. pygeostat_parameters import Parameters
 import numpy as np
 
 
+def _lag_label(unit):
+	"""x-axis label of a variogram plot: ``Lag Distance (m)``, or ``Lag Distance`` without a unit"""
+	name = Parameters['plotting.lagname']
+	return '{} ({})'.format(name, unit) if unit else name
+
+
+def _tick_label_size():
+	"""Font size in points of the tick labels, the size the variogram axis labels use"""
+	return mpl.font_manager.FontProperties(size=mpl.rcParams['xtick.labelsize']).get_size_in_points()
+
 
 @set_plot_style
 def variogram_plot(data, index=None, sill=1, experimental=True, label=None, ax=None, figsize=None,
@@ -62,7 +72,9 @@ def variogram_plot(data, index=None, sill=1, experimental=True, label=None, ax=N
 		title (str): Title for the plot
 		xlabel (str): X-axis label
 		unit (str): Distance units used for lag distance. Only used if the keyword parameter
-			``xlabel`` is left to its default value of ``None``.
+			``xlabel`` is left to its default value of ``None``. The label is the name in
+			``Parameters['plotting.lagname']`` followed by the unit in brackets, e.g., ``Lag Distance (m)``;
+			without a unit (``''``) it is the name alone.
 		yalabl (str): Y-axis label
 		color (str): Any Matplotlib color
 		marker (str): A valid Matplotlib marker style
@@ -294,15 +306,11 @@ def variogram_plot(data, index=None, sill=1, experimental=True, label=None, ax=N
 	# Plot figure and axis labels
 	if unit is None:
 		unit = Parameters['plotting.unit']
-	if unit is None or unit == '':
-		unit = ''
-	else:
-		unit = ' ({})'.format(unit)
-	if xlabel is None:
-		xlabel = Parameters['plotting.lagname'] + unit
+	default_xlabel = xlabel is None
+	if default_xlabel:
+		xlabel = _lag_label(unit)
 	if ylabel is None:
-		ax.set_ylabel(r'$\gamma$   ', fontsize=mpl.rcParams['font.size'] *
-					  Parameters['plotting.gammasize'], rotation=0)
+		ax.set_ylabel(r'$\gamma(h)$', fontsize=_tick_label_size() * Parameters['plotting.gammasize'])
 	elif ylabel:
 		ax.set_ylabel(ylabel)
 	# Draw Sill
@@ -326,6 +334,8 @@ def variogram_plot(data, index=None, sill=1, experimental=True, label=None, ax=N
 		xlim = [0, xmax]
 
 	ax = format_plot(ax, xlabel=xlabel, title=title, grid=grid, axis_xy=axis_xy, xlim=xlim, ylim=ylim)
+	if default_xlabel:
+		ax.xaxis.label.set_fontsize(_tick_label_size())
 
 	# Export figure
 	if output_file or ('pdfpages' in out_kws):
