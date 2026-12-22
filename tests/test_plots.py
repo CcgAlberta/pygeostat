@@ -768,6 +768,64 @@ def test_variogram_plot_model(plot_output_dir):
     assert os.path.isfile(output_file)
 
 
+@pytest.mark.parametrize('unit, xlabel', [('m', 'Lag Distance (m)'), ('ft', 'Lag Distance (ft)'), ('', 'Lag Distance')])
+def test_variogram_plot_axis_labels_match_the_tick_labels(unit, xlabel):
+    """The default labels are gamma(h) and Lag Distance with the unit in brackets, at the tick label size"""
+    saved = {key: gs.Parameters[key] for key in ('plotting.lagname', 'plotting.gammasize')}
+    gs.Parameters['plotting.lagname'] = 'Lag Distance'
+    gs.Parameters['plotting.gammasize'] = 1.0
+    try:
+        ax = gs.variogram_plot(gs.ExampleData('experimental_variogram'), experimental=True, unit=unit)
+        tick_size = ax.get_xticklabels()[0].get_fontsize()
+        assert ax.get_xlabel() == xlabel
+        assert ax.get_ylabel() == r'$\gamma(h)$'
+        assert ax.xaxis.label.get_fontsize() == tick_size
+        assert ax.yaxis.label.get_fontsize() == tick_size
+        assert ax.yaxis.label.get_rotation() == 90
+    finally:
+        for key, value in saved.items():
+            gs.Parameters[key] = value
+        plt.close('all')
+
+
+def test_variogram_plot_keeps_the_size_of_an_x_label_that_is_given():
+    """Only the default x label is set to the size of the tick labels; an x label of the user keeps its own size"""
+    ax = gs.variogram_plot(gs.ExampleData('experimental_variogram'), experimental=True, xlabel='Distance')
+    assert ax.get_xlabel() == 'Distance'
+    assert ax.xaxis.label.get_fontsize() != ax.get_xticklabels()[0].get_fontsize()
+    plt.close('all')
+
+
+def test_variogram_plot_simulation_labels_match_the_tick_labels():
+    """variogram_plot_simulation has the same default labels as variogram_plot, at the tick label size"""
+    lags = np.arange(1, 11.0)
+    simulated = pd.DataFrame([{'Variogram Index': real, 'Variogram Number': 1, 'Calculation Azimuth': 90.0,
+                               'Calculation Dip': 0.0, 'Lag Distance': lag,
+                               'Variogram Value': 1 - np.exp(-lag / 4.0) + 0.02 * real}
+                              for real in (1, 2) for lag in lags])
+    saved = {key: gs.Parameters[key] for key in ('plotting.lagname', 'plotting.gammasize')}
+    gs.Parameters['plotting.lagname'] = 'Lag Distance'
+    gs.Parameters['plotting.gammasize'] = 1.0
+    try:
+        ax = gs.variogram_plot_simulation(simulated, 1, reference_data=False, unit='m')
+        tick_size = ax.get_xticklabels()[0].get_fontsize()
+        assert ax.get_xlabel() == 'Lag Distance (m)'
+        assert ax.get_ylabel() == r'$\gamma(h)$'
+        assert ax.xaxis.label.get_fontsize() == tick_size
+        assert ax.yaxis.label.get_fontsize() == tick_size
+    finally:
+        for key, value in saved.items():
+            gs.Parameters[key] = value
+        plt.close('all')
+
+
+def test_variogram_plot_default_parameters_of_the_labels():
+    """The x label is named Lag Distance and the gamma symbol has the size of the tick labels unless a saved Parameters.json says otherwise"""
+    from pygeostat.pygeostat_parameters import default_parameters
+    assert default_parameters['plotting.lagname'][0] == 'Lag Distance'
+    assert default_parameters['plotting.gammasize'][0] == 1.0
+
+
 def test_contour_plot_simple(plot_output_dir, contour_plot_data):
     """Test plotting contours with essential parameters"""
     output_file = os.path.join(plot_output_dir, 'contour_plot_test.png')
