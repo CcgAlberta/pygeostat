@@ -44,6 +44,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The statistics block of `validation_plot()` shows the mean squared error (`MSE`) where it showed the root mean squared error (`RMSE`)
 - Plots that use the shared options draw tick marks by default (4 points, pointing outwards). The plot styles had no major tick marks before; set `gs.Parameters['plotting.ticks'] = False` or pass `ticks=False` to get the old look
 - The realizations of the histogram and variogram reproduction plots are drawn in a lighter grey by default (`simclr` `'0.5'`, `alpha` `0.3`)
+- `gs.ExampleData('oilsands_kt3dn')`: the kriged estimate of the oil sands data on every block of its 34 x 60 x 14 grid
+
+### Fixed
+- 3D viewer: the ruler stays on the screen and the view stays where it is when the vertical exaggeration changes
+- 3D panel: the opacity and tube radius sliders change the layer while they are dragged (the tube radius slider used to draw the tubes when it was let go)
+- 3D viewer: the colour bars share the right side of the window, and a colour bar keeps its place when its layer is coloured by another variable
+- 3D viewer: a threshold cuts the variable the layer is coloured by, and is taken off when that variable changes
 
 ## [1.2.0] - 2025-06-25
 

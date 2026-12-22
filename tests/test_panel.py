@@ -48,14 +48,12 @@ def test_panel_lists_the_layers(viewer):
 
 
 def test_panel_controls_change_the_viewer(viewer):
-    """The checkbox and slider of the page call the handlers, which change the layer in the
-    viewer and the page."""
+    """The checkbox of the page calls the handler, which changes the layer in the viewer and the page."""
     panel = viewer.panel()
     triggered(panel, panel.set_visible)('Estimate', False)
-    triggered(panel, panel.set_opacity)('value', 0.25)
-    blocks, points = [layer.actor for layer in viewer._layers]
-    assert not points.visibility and blocks.prop.opacity == 0.25
-    assert rows(panel) == [('value', True, 0.25), ('Estimate', False, 1.0)]
+    points = viewer._layers[1].actor
+    assert not points.visibility
+    assert rows(panel) == [('value', True, 1.0), ('Estimate', False, 1.0)]
 
 
 def test_panel_without_trame_says_what_to_install(viewer, monkeypatch):
@@ -322,6 +320,32 @@ def test_panel_slicer_follows_the_slider_while_it_moves(viewer, monkeypatch):
     asyncio.run(scenario())
 
 
+def test_panel_opacity_follows_the_slider_as_it_is_dragged(viewer):
+    """The opacity slider is a plain value of the page per layer, so the layer changes at every
+    step of the drag, and the slider is not told a value by the server while it is dragged. It
+    follows the viewer when a script sets the opacity."""
+    import asyncio
+    panel = viewer.panel()
+    slider = re.search(r'<VSlider[^>]*Opacity[^>]*>', panel.layout.html).group(0)
+    assert 'v-model="opacity_ui[layer.name]"' in slider
+    # The page does not send a value that is set inside a dict by itself, so the slider sends it
+    assert '''@update:modelValue="flushState('opacity_ui')"''' in slider
+    assert panel.state.opacity_ui == {'value': 1.0, 'Estimate': 1.0}
+    blocks = viewer._layers[0].actor
+
+    async def scenario():
+        await panel.layout.ready
+        for opacity in (0.9, 0.62, 0.33, 0.8, 0.0):
+            await drag(panel, opacity_ui={'value': opacity, 'Estimate': 1.0})
+            assert blocks.prop.opacity == opacity and viewer._layers[0].kwargs['opacity'] == opacity
+            assert panel.state.opacity_ui == {'value': opacity, 'Estimate': 1.0}
+        assert viewer._layers[1].actor.prop.opacity == 1.0
+        viewer.set_layer('Estimate', opacity=0.4)
+        assert panel.state.opacity_ui == {'value': 0.0, 'Estimate': 0.4}
+        await panel.server.stop()
+    asyncio.run(scenario())
+
+
 def test_panel_vertical_exaggeration_follows_the_slider(viewer):
     """The slider is a plain value of the page that stretches the scene as it moves, and it
     follows the viewer when a script sets the exaggeration."""
@@ -337,6 +361,23 @@ def test_panel_vertical_exaggeration_follows_the_slider(viewer):
         assert viewer.plotter.scale[2] == 4.0
         viewer.set_vertical_exaggeration(2.5)
         assert panel.state.vertical_exaggeration == 2.5
+        await panel.server.stop()
+    asyncio.run(scenario())
+
+
+def test_panel_vertical_exaggeration_slider_keeps_the_view(viewer):
+    """Moving the slider stretches the scene without moving the camera: same direction and distance."""
+    import asyncio
+    panel = viewer.panel()
+
+    async def scenario():
+        await panel.layout.ready
+        camera = viewer.plotter.camera
+        viewer.plotter.camera_position = [(300, -200, 150), (50, 50, 10), (0, 0, 1)]
+        before = np.array(camera.position) - np.array(camera.focal_point)
+        await drag(panel, vertical_exaggeration=4.0)
+        np.testing.assert_allclose(np.array(camera.position) - np.array(camera.focal_point), before)
+        np.testing.assert_allclose(camera.focal_point, (50, 50, 40))
         await panel.server.stop()
     asyncio.run(scenario())
 
@@ -458,8 +499,25 @@ def test_panel_colormap_and_cell_edges(viewer):
     asyncio.run(scenario())
 
 
+def test_panel_slider_handlers_ignore_a_layer_the_page_did_not_send():
+    """A layer that was added after the page sent its values has no entry yet; the layers that are there still follow."""
+    import pandas as pd
+    holes = pd.DataFrame({'x': [0.0] * 4 + [50.0] * 4, 'y': 0.0, 'z': [30.0, 20.0, 10.0, 0.0] * 2,
+                          'hole': ['a'] * 4 + ['b'] * 4, 'Au': [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0]})
+    viewer = gs.view3d(holes, 'Au', x='x', y='y', z='z', dh='hole', trace=True, radius=3,
+                       viewer=gs.Viewer(off_screen=True))
+    panel = viewer.panel()
+    layer = viewer._layers[0]
+    panel._on_opacity_sliders({})
+    panel._on_radius_sliders({})
+    assert layer.kwargs.get('opacity', 1.0) == 1.0 and layer.radius == 3.0
+    panel._on_opacity_sliders({'Au': 0.4})
+    panel._on_radius_sliders({'Au': 5.0})
+    assert layer.kwargs['opacity'] == 0.4 and layer.radius == 5.0
+
+
 def test_panel_tube_radius(viewer):
-    """The radius slider of a drill hole layer draws the tubes again when it is let go, from a quarter
+    """The radius slider of a drill hole layer draws the tubes again as it is dragged, from a quarter
     to four times the radius the layer had; the page follows a script, even past that range."""
     import asyncio
     viewer.set_layer('Estimate', visible=False)
@@ -470,18 +528,40 @@ def test_panel_tube_radius(viewer):
     assert rows['value']['radius'] is None and rows['Bitumen']['radius'] == 8.0
     assert rows['Bitumen']['radius_range'] == [2.0, 32.0, 2.0] and state.radius_ui == {'Bitumen': 8.0}
     slider = re.search(r'<VSlider[^>]*Tube radius[^>]*>', panel.layout.html).group(0)
-    assert 'v-model="radius_ui[layer.name]"' in slider and '@end=' in slider and '@keyup=' in slider
+    assert 'v-model="radius_ui[layer.name]"' in slider and '''@update:modelValue="flushState('radius_ui')"''' in slider
 
     async def scenario():
         await panel.layout.ready
-        triggered(panel, panel.set_radius)('Bitumen', 12)
-        assert viewer._layers[2].radius == 12.0 and state.radius_ui == {'Bitumen': 12.0}
-        triggered(panel, panel.set_radius)('Bitumen', 'wide')
-        assert "'wide' is not a number" in state.message and viewer._layers[2].radius == 12.0
+        for radius in (12.0, 20.0, 6.5):
+            await drag(panel, radius_ui={'Bitumen': radius})
+            assert viewer._layers[2].radius == radius and state.radius_ui == {'Bitumen': radius}
         viewer.set_layer('Bitumen', radius=100)
         assert state.layers[2]['radius_range'] == [2.0, 100.0, 2.0] and state.radius_ui == {'Bitumen': 100.0}
         await panel.server.stop()
     asyncio.run(scenario())
+
+
+def test_panel_threshold_follows_the_colour_variable():
+    """The threshold box is for the variable of the colour bar: its label and data range change with
+    Colour by, a minimum typed before is dropped, and the cut is made on that variable."""
+    import pandas as pd
+    two_holes = pd.DataFrame({'x': [0.0] * 4 + [50.0] * 4, 'y': 0.0, 'z': [30.0, 20.0, 10.0, 0.0] * 2,
+                              'hole': ['a'] * 4 + ['b'] * 4, 'Au': [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0],
+                              'Cu': [10.0, 20.0, 30.0, 40.0, 50.0, 60.0, 70.0, 80.0]})
+    viewer = gs.view3d(two_holes, 'Au', x='x', y='y', z='z', dh='hole', trace=True, radius=3,
+                       other_vars={'Cu': None}, viewer=gs.Viewer(off_screen=True))
+    panel = viewer.panel()
+    layer = viewer._layers[0]
+    assert panel.state.layers[0]['variable'] == 'Au' and panel.state.layers[0]['threshold_range'] == [1.0, 7.0]
+    triggered(panel, panel.set_threshold_min)('Au', '3')
+    triggered(panel, panel.set_color_by)('Au', 'Cu')
+    row = panel.state.layers[0]
+    assert row['variable'] == 'Cu' and row['threshold_range'] == [10.0, 70.0] and row['threshold_on'] is False
+    triggered(panel, panel.set_threshold_on)('Au', True)
+    assert layer.threshold == (10.0, 70.0)                              # not the 3 typed for Au
+    triggered(panel, panel.set_threshold_min)('Au', '45')
+    assert layer.mesh.cell_data['Cu'].min() >= 45
+    assert layer.mesh.n_cells == (layer.source.mesh.cell_data['Cu'] >= 45).sum() < layer.source.mesh.n_cells
 
 
 def test_panel_colour_by_and_palette():
