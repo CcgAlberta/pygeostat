@@ -3,14 +3,20 @@ Pygeostat plotting modules
 '''
 
 # Load some plotting modules
+from .secondary_axis_plot import secondary_axis_plot
+from .grade_tonnage_plot import grade_tonnage_plot
 from .histogram_plot import histogram_plot
 from .histogram_plot_simulation import histogram_plot_simulation
 from .slice_plot import slice_plot
 from .scatter_plot import *
+from .scatter_plot_3d import scatter_plot_3d
 from .pit_plot import pit_plot
 from .export_image import export_image
 from .loadings_plot import loadings_plot
 from .validation_plot import validation_plot
+from .swath_plot import swath_plot
+from .cross_plot import cross_plot
+from .clip_plot import clip_plot, convex_hull, convex_hull_3d
 from .correlation_matrix_plot import correlation_matrix_plot
 from .variogram_plot import  variogram_plot
 from .variogram_plot_simulation import variogram_plot_simulation

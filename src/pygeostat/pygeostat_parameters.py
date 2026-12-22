@@ -272,6 +272,7 @@ default_parameters = {
 	'plotting.rotateticks': [[0, 0], _validate_list_or_None],
 	'plotting.nticks': [None, _validate_list_int_or_None],
 	'plotting.grid': [False, _validate_bool],
+	'plotting.ticks': [True, _validate_bool],
 	'plotting.axis_xy': [False, _validate_bool],
 	'plotting.axis_xy_spatial': [False, _validate_bool],
 	'plotting.stat_fontsize': [None, _validate_float_or_None],
@@ -286,17 +287,26 @@ default_parameters = {
 	'plotting.histogram_plot.facecolor': ['.9', _validate_color],
 	'plotting.histogram_plot.edgecolor': ['k', _validate_color],
 	'plotting.histogram_plot.edgeweight': [None, _validate_float_or_None],
+	'plotting.grade_tonnage_plot.figsize': [(6, 5), _validate_list],
+	'plotting.secondary_axis_plot.figsize': [(6, 5), _validate_list],
 	'plotting.histogram_plot.cdfcolor': ['.5', _validate_color],
 	'plotting.histogram_plot.histbins': [15, _validate_int_or_None],
 	'plotting.histogram_plot.stat_blk': ['all', _validate_string],
 	'plotting.histogram_plot.stat_xy': [(0.95, 0.95), _validate_list],
 	'plotting.histogram_plot.stat_xy_cdf': [(0.95, 0.05), _validate_list],
 	'plotting.histogram_plot_simulation.refclr': ['C3', _validate_color],
-	'plotting.histogram_plot_simulation.simclr': ['0.2', _validate_color],
-	'plotting.histogram_plot_simulation.alpha': ['0.5', _validate_float_or_None],
+	'plotting.histogram_plot_simulation.simclr': ['0.5', _validate_color],
+	'plotting.histogram_plot_simulation.alpha': ['0.3', _validate_float_or_None],
 	'plotting.location_plot.s': [20, _validate_float_or_None],
 	'plotting.location_plot.c': ['.4', _validate_color],
 	'plotting.location_plot.lw': ['5', _validate_float_or_None],
+	'plotting.swath_plot.figsize': [(7, 4.5), _validate_list],
+	'plotting.swath_plot.lw': [2, _validate_float],
+	'plotting.swath_plot.bar_alpha': [1.0, _validate_float],
+	'plotting.cross_plot.c': ['kde', _validate_kde_or_color],
+	'plotting.cross_plot.s': [10, _validate_float],
+	'plotting.cross_plot.histcolor': ['0.9', _validate_color],
+	'plotting.scatter_plot_3d.figsize': [(7, 6), _validate_list],
 	'plotting.scatter_plot.s': [None, _validate_float_or_None],
 	'plotting.scatter_plot.c': ['kde', _validate_kde_or_color],
 	'plotting.scatter_plot.cmap': ['viridis', _validate_string],
@@ -306,8 +316,8 @@ default_parameters = {
 	'plotting.variogram_plot.color': ['.5', _validate_color],
 	'plotting.variogram_plot.ms': [6.0, _validate_float],
 	'plotting.variogram_plot_simulation.refclr': ['C3', _validate_color],
-	'plotting.variogram_plot_simulation.simclr': ['0.2', _validate_color],
-	'plotting.variogram_plot_simulation.alpha': ['0.5', _validate_float_or_None],
+	'plotting.variogram_plot_simulation.simclr': ['0.5', _validate_color],
+	'plotting.variogram_plot_simulation.alpha': ['0.3', _validate_float_or_None],
 	'plotting.vplot.colors': [['C0', 'C1', 'C2'], _validate_string],
 	'data.tmin': [-998.0, _validate_float_or_None],
 	'data.null': [-999.0, _validate_float_or_None],
@@ -371,6 +381,8 @@ default_parameter_descriptions = {
 						'axis, respectively'),
 	'plotting.grid': ('If True, a grid is plotted in pygeostat ploting function unless, '
 					  'overridden by the associated kwarg'),
+	'plotting.ticks': ('If True, tick marks are drawn in the pygeostat plotting functions that have '
+					   'a ticks argument, unless it is overridden by that argument'),
 	'plotting.axis_xy': ('Converts plotting axes to GSLIB-style visibility (only left and '
 						 'bottom visible) if axis_xy is True. See plotting.axis_xy_spatial '
 						 'for the default setting of functions such as slice_plot and location_plot.'),
@@ -403,6 +415,8 @@ default_parameter_descriptions = {
 	'plotting.histogram_plot.facecolor': 'Color of the histogram faces for the histogram_plot function.',
 	'plotting.histogram_plot.edgecolor': 'Color of the histogram edges for the histogram_plot function.',
 	'plotting.histogram_plot.edgeweight': '`lw` of the histogram edges for the histogram_plot function.',
+	'plotting.grade_tonnage_plot.figsize': 'Size (width, height) of the figure of grade_tonnage_plot, a figure with fonts as large as the other plots.',
+	'plotting.secondary_axis_plot.figsize': 'Size (width, height) of the figure of secondary_axis_plot, a figure with fonts as large as the other plots.',
 	'plotting.histogram_plot.cdfcolor': 'Color of the CDF for the histogram_plot function.',
 	'plotting.histogram_plot.histbins': 'Number of bins for a histogram (not CDF) calculation.',
 	'plotting.histogram_plot.stat_blk': ('Default stat_blk setting, which is either a string code, such '
@@ -419,6 +433,13 @@ default_parameter_descriptions = {
 	'plotting.location_plot.c': ('Color of scatter in location_plot (and slice_plot), which is a valid Matplotlib '
 						  'color specifier'),
 	'plotting.location_plot.lw': ('Line width for location plot if the orient is xz or yz and the drill hole id is provided/inferred'),
+	'plotting.swath_plot.figsize': 'Size (width, height) of the plot of one direction in swath_plot, a wide figure.',
+	'plotting.swath_plot.lw': 'Width of the lines in swath_plot.',
+	'plotting.swath_plot.bar_alpha': 'Opacity of the bars in swath_plot, from 0 (invisible) to 1.',
+	'plotting.cross_plot.c': 'Color of the points in cross_plot: a Matplotlib color or "kde" for the density of the points.',
+	'plotting.cross_plot.s': 'Size of the points in cross_plot (area, as in matplotlib.pyplot.scatter).',
+	'plotting.cross_plot.histcolor': 'Color of the histogram bars in cross_plot.',
+	'plotting.scatter_plot_3d.figsize': 'Size (width, height) of the figure of scatter_plot_3d.',
 	'plotting.scatter_plot.s': ('Size of scatter in scatter_plot, which is based on Matplotlib.rcParams if '
 						   'None'),
 	'plotting.scatter_plot.c': ('Color of scatter in scatter_plot, which is either a valid Matplotlib '
@@ -578,6 +599,25 @@ jdplots = {'axes.axisbelow': True, 'axes.edgecolor': 'k', 'axes.facecolor': 'whi
 # Create alternate styles of the default for different font sizes
 fontparms = ['axes.labelsize', 'axes.titlesize', 'legend.fontsize', 'font.size', 'xtick.labelsize',
 			 'ytick.labelsize']
+
+def _installed_fonts(style):
+	"""The style with the fonts of ``font.family`` that are installed. The styles ask for Calibri, and matplotlib
+	warns for every text it draws with a font that is not installed; without any of them, ``sans-serif`` is used."""
+	from matplotlib import font_manager
+
+	def installed(family):
+		try:
+			font_manager.findfont(font_manager.FontProperties(family=family), fallback_to_default=False)
+		except ValueError:
+			return False
+		return True
+
+	if 'font.family' not in style:
+		return style
+	families = style['font.family']
+	families = [families] if isinstance(families, str) else list(families)
+	return dict(style, **{'font.family': [family for family in families if installed(family)] or ['sans-serif']})
+
 
 # Define a dictionary pointing to the right data
 plot_styles = {'nochanges': nochanges,
@@ -915,15 +955,12 @@ class PlotStyle(Parameters):
 		# Required in order to restore mlp rcParams
 		self._old_rcParams = self.mpl.rcParams.copy()
 		if style in (None, False):
-			if custom in (None, False):
-				self.mpl.rcParams.update(self)
-			else:
-				tempkwargs = self.copy()
+			tempkwargs = self.copy()
+			if custom not in (None, False):
 				tempkwargs.update(custom)
-				self.mpl.rcParams.update(tempkwargs)
 		else:
 			tempkwargs = self._generate(style, custom)
-			self.mpl.rcParams.update(tempkwargs)
+		self.mpl.rcParams.update(_installed_fonts(tempkwargs))
 
 	
 	def restore_defaults(self):

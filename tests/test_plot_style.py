@@ -51,3 +51,27 @@ def test_get_default_plot_style(plot_style, capfd):
     result = plot_style.get_systemdefault()
     captured = capfd.readouterr()
     assert "Loading default Pygeostat Parameters from" in captured.out
+
+
+def test_plot_styles_do_not_ask_matplotlib_for_a_font_that_is_not_installed(caplog):
+    """The styles ask for Calibri; matplotlib warns for every text drawn with a font that is not installed, so
+    only the installed fonts are used, and sans-serif if none is."""
+    import logging
+    import matplotlib.pyplot as plt
+    import pygeostat as gs
+    from pygeostat.pygeostat_parameters import _installed_fonts
+
+    assert _installed_fonts({'font.family': 'NoSuchFont'}) == {'font.family': ['sans-serif']}
+    assert _installed_fonts({'font.family': ['NoSuchFont', 'DejaVu Sans']}) == {'font.family': ['DejaVu Sans']}
+    assert _installed_fonts({'font.family': 'serif'}) == {'font.family': ['serif']}
+    assert _installed_fonts({'font.size': 8}) == {'font.size': 8}
+
+    data = gs.ExampleData('3d_estimate')
+    for style in ({'custom_style': {'font.family': 'NoSuchFont'}},
+                  {'plot_style': 'ccgpaper', 'custom_style': {'font.family': 'NoSuchFont'}}):
+        caplog.clear()
+        with caplog.at_level(logging.WARNING, logger='matplotlib.font_manager'):
+            ax = gs.validation_plot(data.data['Estimate'], data.data['True'], **style)
+            ax.figure.canvas.draw()
+        assert 'not found' not in caplog.text
+        plt.close('all')
