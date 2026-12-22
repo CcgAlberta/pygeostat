@@ -45,6 +45,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Plots that use the shared options draw tick marks by default (4 points, pointing outwards). The plot styles had no major tick marks before; set `gs.Parameters['plotting.ticks'] = False` or pass `ticks=False` to get the old look
 - The realizations of the histogram and variogram reproduction plots are drawn in a lighter grey by default (`simclr` `'0.5'`, `alpha` `0.3`)
 
+### Changed
+- `variogram_plot()` and `variogram_plot_simulation()`: the y label is a vertical `$\gamma(h)$` and both axis labels
+  are the size of the tick labels; the x label stays `Lag Distance (m)` (the name of `plotting.lagname` and the unit in
+  brackets, the name alone without a unit). The default of `plotting.gammasize` is now 1.0; a saved `Parameters.json`
+  keeps its old value
+
 ## [1.2.0] - 2025-06-25
 
 ### Major Updates
