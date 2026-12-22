@@ -153,9 +153,10 @@ def histogram_plot_simulation(simulated_data, reference_data, reference_variable
         reference_data = pd.DataFrame({'value':np.random.normal(0, 1, size = size)})
 
         # Create example simulated data
-        simulated_data =pd.DataFrame(columns=['value'])
-        for i, offset in enumerate(np.random.rand(nreal)*0.04 - 0.02):
-            simulated_data= simulated_data.append(pd.DataFrame({'value':np.random.normal(offset, 1, size = size)}))
+        simulated_data = pd.concat([
+            pd.DataFrame({'value': np.random.normal(offset, 1, size=size)})
+            for offset in np.random.rand(nreal)*0.04 - 0.02
+        ])
 
         gs.histogram_plot_simulation(simulated_data, reference_data, reference_variable='value',
                                 title='Histogram Reproduction', grid=True)
