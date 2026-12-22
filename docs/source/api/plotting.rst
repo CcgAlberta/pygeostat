@@ -75,7 +75,7 @@ what jarring, therefore pygeostat's default colormap is viridis as it is more pl
 available as of version 1.5.1 in matplotlib. For more info check out http://bids.github.io/colormap/
 and http://matplotlib.org/style_changes.html
 
-.. image:: ./figures/colormaps.png
+.. image:: /figures/colormaps.png
 
 **Digital Elevation Models**
 
@@ -86,11 +86,11 @@ the examples below.
 
 ``topo1``
 
-.. image:: ./figures/cmap_topo1.png
+.. image:: /figures/cmap_topo1.png
 
 ``topo2``
 
-.. image:: ./figures/cmap_topo2.png
+.. image:: /figures/cmap_topo2.png
 
 **Categorical Colour Palettes**
 
@@ -102,15 +102,15 @@ appear to be the same colour.
 
 ``cat_pastel``
 
-.. image:: ./figures/catpalette1.png
+.. image:: /figures/catpalette1.png
 
 ``cat_vibrant``
 
-.. image:: ./figures/catpalette2.png
+.. image:: /figures/catpalette2.png
 
 ``cat_dark``
 
-.. image:: ./figures/catpalette3.png
+.. image:: /figures/catpalette3.png
 
 Changing Figure Aesthetics
 ==========================

@@ -90,7 +90,7 @@ def get_executable(source='gslib', access_token=None, clean=False):
         import pygeostat as gs
         gs.get_executable(source='GSLIB')
     
-    .. image:: ./figures/GslibGetFiles.png
+    .. image:: /figures/GslibGetFiles.png
 
     Installing CCG software
 
@@ -99,7 +99,7 @@ def get_executable(source='gslib', access_token=None, clean=False):
         import pygeostat as gs
         gs.get_executable(source='CCG', clean=True)
 
-    .. image:: ./figures/CcgGetFiles.png
+    .. image:: /figures/CcgGetFiles.png
 
     Using the installed software
 
