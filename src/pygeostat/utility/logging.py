@@ -48,7 +48,7 @@ def log_progress(sequence, size=None, name='Items'):
         >>> for i in log_progress(range(200)):
         ...     sleep(0.1)
 
-    .. image:: ./figures/log_progress.gif
+    .. image:: /figures/log_progress.gif
 
     """
     try:
