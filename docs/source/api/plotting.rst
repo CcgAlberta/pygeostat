@@ -258,7 +258,7 @@ GMM Visualizing
 A set of tools for GMM Visualization
 
 GmmUtility Class
-=============
+================
 .. autoclass:: pygeostat.plotting.GmmUtility
 
 Summary Plot

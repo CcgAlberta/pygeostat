@@ -41,7 +41,7 @@ def histogram_plot_simulation(simulated_data, reference_data, reference_variable
         #. List containing location(s) of realization file(s).
         #. String containing the location of a folder containing realization files. All files in
            the folder are read in this case.Can contain
-        #. String with a wild card search (e.g., './data/realizations/*.out')
+        #. String with a wild card search (e.g., ``'./data/realizations/*.out'``)
         #. Python generator object that yields a 1-D numpy array.
 
     The function accepts two types of reference input passed to the ``reference_data`` argument:
