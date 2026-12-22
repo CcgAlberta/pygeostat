@@ -382,15 +382,39 @@ def test_panel_scene_and_ticks(viewer):
         await drag(panel, ruler_visible=False)
         assert viewer.plotter.renderer.cube_axes_actor is None and not viewer._ruler_visible
         await drag(panel, ruler_visible=True)
-        await drag(panel, tick_spacing_xy=20)
+        triggered(panel, panel.set_tick_spacing)('xy', '20')
         assert viewer._tick_spacing == (20.0, None) and viewer.plotter.renderer.cube_axes_actor is not None
-        await drag(panel, tick_spacing_z=1.0)
+        triggered(panel, panel.set_tick_spacing)('z', '1')
         assert state.tick_note.startswith('Elevation: 1 does not fit')
         viewer.set_scene(outline=False)
         viewer.set_axis_ticks()
         assert (state.outline_visible, state.tick_spacing_xy, state.tick_note) == (False, 'Auto', '')
         await panel.server.stop()
     asyncio.run(scenario())
+
+
+def test_panel_tick_spacing_can_be_typed(viewer):
+    """A tick spacing typed into a box (the page sends text, on Enter) is applied; text that is not a number
+    above 0 is explained and the box goes back to the viewer's spacing; 'auto' in any case, or nothing, clears it."""
+    viewer.add_ruler()
+    panel = viewer.panel()
+    state = panel.state
+    set_spacing = triggered(panel, panel.set_tick_spacing)
+    set_spacing('xy', '25')
+    set_spacing('z', ' 0.5 ')
+    assert viewer._tick_spacing == (25.0, 0.5) and state.message == ''
+    assert (state.tick_spacing_xy, state.tick_spacing_z) == (25.0, 0.5)
+    for bad in ('abc', '0', '-5', 'nan', 'inf', '1e-9', '525'):
+        set_spacing('xy', bad)
+        assert viewer._tick_spacing == (25.0, 0.5) and state.message != '', bad
+        assert state.tick_spacing_xy == 25.0, bad
+    set_spacing('xy', ' auto ')
+    assert viewer._tick_spacing == (None, 0.5) and state.message == ''
+    set_spacing('xy', '25')
+    set_spacing('xy', 'AUTO')
+    set_spacing('z', '')
+    assert viewer._tick_spacing == (None, None) and state.message == ''
+    assert (state.tick_spacing_xy, state.tick_spacing_z) == ('Auto', 'Auto')
 
 
 def test_panel_camera_buttons(viewer):

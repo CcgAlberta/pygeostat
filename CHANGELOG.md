@@ -33,11 +33,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `gs.grade_tonnage_plot()` (built on `secondary_axis_plot`): grade-tonnage curves with the grade on a second axis, `axis_colors` to colour each vertical axis (for example like its line), `ylim` and `ylim2`, and the shared options `ticks`, `fontsize`, `xlim`, `grid`, `background`
 - `gs.scatter_plot_3d()`: 3D scatter plot with optional `drop_lines`, a list of data sets (each with its own colour and legend entry, `labels`), `zlim`, log scales (`logx`, `logy`, `logz`), statistics chosen with `stat_blk` (`'all'`, `'minimal'`, a list or none), and the shared options `ticks`, `fontsize`, `xlim`, `ylim`, `background`
 - The new plots take the values that would otherwise be fixed in the code as arguments, with the previous values as defaults: `legend_kws`, `fill_color` and `fill_alpha`, `line45_kws`, `stat_bbox`, `label_kws`, `drop_kws`, `cbar_kws`, `stat_xy` and others, named in their docstrings
+- 3D layer panel: the axis tick spacing can be typed as well as picked from the list
 
 ### Fixed
 - `variogram_plot_simulation()` applies `ls`, which was accepted but ignored
 - Accuracy statistics for MIK (`accmik`): it no longer crashes (missing imports, pandas 3 indexing), the lower tail is padded with 0 instead of 1, the upper tail is padded so true values above the highest threshold are counted, and the average variance is exact instead of a random estimate. A `truth` with several columns is now an error
 - The plot styles use Calibri only where it is installed, and sans-serif otherwise. Where Calibri was missing (a Mac or Linux computer without Microsoft fonts), matplotlib printed a warning for every text of every figure and used DejaVu Sans; the figures are the same, without the warnings
+- `Viewer.set_axis_ticks()`: a spacing with no round multiple (for example 525, or 7) is refused with an explanation; it was accepted and drawn with a spacing such as 20000000
 
 ### Changed
 - `accuracy_plot()` follows the updated definitions of accuracy, precision and goodness of Deutsch (2026), Paper 40, CCG Annual Report 28, and the statistics block labels them A26, P26 and G26. It also applies `stat_fontsize` and `axis_xy` (accepted but ignored before), shows the statistics as decimals, and draws coloured deviation lines from each point to the 1:1 line
