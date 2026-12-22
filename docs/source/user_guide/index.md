@@ -36,6 +36,20 @@ Visual showcase of all PyGeoStat plotting functions with examples.
 View drill holes, block models and sub-blocks in 3D, and draw them next to 2D plots.
 :::
 
+:::{grid-item-card} ⚙️ Configuration
+:link: configuration
+:link-type: ref
+
+Set persistent defaults for plotting styles, data handling, and workflow parameters.
+:::
+
+:::{grid-item-card} 🛠️ Troubleshooting & FAQ
+:link: troubleshooting
+:link-type: ref
+
+Common issues, error messages, and frequently asked questions.
+:::
+
 ::::
 
 ---
@@ -59,4 +73,6 @@ installation
 getting_started
 plotting_gallery
 view3d
+configuration
+troubleshooting
 ```
