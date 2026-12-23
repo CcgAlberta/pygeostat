@@ -3203,3 +3203,271 @@ def test_scatter_plot_3d_edge_drop_line_colourbar_legend_statistics_and_tick_arg
     assert ax.figure.axes[-1].get_position().height > bar_height
     assert len(ax.get_xticks()) < default_ticks
     plt.close('all')
+
+
+@pytest.fixture
+def varmap_file(tmp_path):
+    """A varmap.out of 21 x 21 lags with the major direction along x, with one masked lag (-999)"""
+    nlag = 10
+    lags = np.arange(-nlag, nlag + 1)
+    path = tmp_path / 'varmap.out'
+    with open(path, 'w') as fh:
+        fh.write('test map\n6 21 21 1 -10 -10 0 1 1 1 1\n')
+        fh.write('Variogram\nNumber of pairs\nHead mean\nTail mean\nHead variance\nTail variance\n')
+        for ly in lags:
+            for lx in lags:
+                gam = 1 - np.exp(-np.hypot(lx / 8.0, ly / 2.0))
+                if (lx, ly) == (nlag, nlag):
+                    gam = -999.0
+                fh.write('{:.6f} 100 0 0 1 1\n'.format(gam))
+    return str(path)
+
+
+def test_read_varmap_shape_and_missing(varmap_file):
+    """The map is (nvariograms, nz, ny, nx) and the -999 lag is nan"""
+    varmap = gs.read_varmap(varmap_file)
+    assert varmap['variogram'].shape == (1, 1, 21, 21)
+    assert varmap['pairs'].shape == (1, 1, 21, 21)
+    assert np.isnan(varmap['variogram'][0, 0, -1, -1])
+    assert varmap['variogram'][0, 0, 10, 10] == 0.0
+
+
+def test_varmap_directions_finds_the_major_direction(varmap_file):
+    """The direction of greatest continuity is along x (0 degrees from the x axis) and the least is across it"""
+    found = gs.varmap_directions(varmap_file, 1.0, 1.0)
+    assert found['major'] == 0.0
+    assert abs(found['minor'] - 90.0) <= 4.0
+
+
+def test_varmap_directions_estimates_the_minor_direction_from_the_map(tmp_path):
+    """The least continuous direction is where the map is highest, not the major direction plus 90 degrees"""
+    nlag = 10
+    path = tmp_path / 'varmap.out'
+    with open(path, 'w') as fh:
+        fh.write('test map\n6 21 21 1 -10 -10 0 1 1 1 1\n')
+        fh.write('Variogram\nNumber of pairs\nHead mean\nTail mean\nHead variance\nTail variance\n')
+        for ly in range(-nlag, nlag + 1):
+            for lx in range(-nlag, nlag + 1):
+                angle = np.degrees(np.arctan2(ly, lx)) % 180.0
+                low = np.exp(-(((angle - 20.0 + 90.0) % 180.0 - 90.0) / 15.0) ** 2)
+                high = np.exp(-(((angle - 100.0 + 90.0) % 180.0 - 90.0) / 15.0) ** 2)
+                fh.write('{:.6f} 100 0 0 1 1\n'.format((1 - np.exp(-np.hypot(lx, ly) / 5.0)) * (0.6 - 0.3 * low + 0.3 * high)))
+    found = gs.varmap_directions(str(path), 1.0, 1.0)
+    assert abs(found['major'] - 20.0) <= 4.0
+    assert abs(found['minor'] - 100.0) <= 4.0
+    assert found['minor'] != (found['major'] + 90.0) % 180.0
+
+
+@pytest.mark.parametrize('kind, projection', [('map', 'rectilinear'), ('polar', 'polar')])
+def test_varmap_plot_kinds(varmap_file, kind, projection):
+    """Both views are drawn on the axis type they need when no axis is given"""
+    ax = gs.varmap_plot(varmap_file, 1.0, 1.0, kind=kind, directions=True)
+    assert ax.name == projection
+    plt.close('all')
+
+
+@pytest.mark.parametrize('kind', ['map', 'polar', 'slices'])
+def test_varmap_plot_colorbar_label_has_the_size_of_the_tick_labels(varmap_file, tmp_path, kind):
+    """The colour bar label is not smaller than the tick labels (the style's label size is)"""
+    if kind == 'slices':
+        path = tmp_path / 'volume.out'
+        with open(path, 'w') as fh:
+            fh.write('test volume\n6 3 3 3 -1 -1 -1 1 1 1 1\n')
+            fh.write('Variogram\nNumber of pairs\nHead mean\nTail mean\nHead variance\nTail variance\n')
+            for i in range(27):
+                fh.write('{:.6f} 100 0 0 1 1\n'.format(0.1 * (i % 7)))
+        ax = gs.varmap_plot(str(path), 1.0, 1.0, dzlag=1.0, kind=kind)
+        fig = ax[0].figure
+    else:
+        ax = gs.varmap_plot(varmap_file, 1.0, 1.0, kind=kind)
+        fig = ax.figure
+    bar = fig.axes[-1]
+    assert bar.yaxis.label.get_text() == r'$\gamma(h)$'
+    assert bar.yaxis.label.get_fontsize() == bar.get_yticklabels()[0].get_fontsize()
+    plt.close('all')
+
+
+def test_varmap_plot_labels_and_directions(varmap_file):
+    """The map has distance labels with the unit and the two direction lines"""
+    ax = gs.varmap_plot(varmap_file, 1.0, 1.0, directions=True, unit='m')
+    assert ax.get_xlabel() == 'Distance in x (m)'
+    assert ax.get_ylabel() == 'Distance in y (m)'
+    assert len(ax.lines) == 2
+    plt.close('all')
+
+
+def test_varmap_plot_polar_distance_labels_are_above_the_map(varmap_file):
+    """The distance numbers of the polar map are drawn above the map, on a light box, and are all inside the radius"""
+    ax = gs.varmap_plot(varmap_file, 1.0, 1.0, kind='polar')
+    ax.figure.canvas.draw()
+    assert not ax.get_axisbelow()
+    labels = [label for label in ax.get_yticklabels() if label.get_text()]
+    distances = [float(label.get_text()) for label in labels]
+    assert distances == sorted(distances) and 0 < distances[0] and distances[-1] == 10.0
+    assert all(label.get_bbox_patch() is not None for label in labels)
+    plt.close('all')
+
+
+def test_varmap_plot_rejects_a_wrong_kind_or_axis(varmap_file):
+    """An unknown kind, or a Cartesian axis for a polar view, raises ValueError"""
+    for kind in ('rose', 'surface', 'contourf'):
+        with pytest.raises(ValueError, match='kind must be one of'):
+            gs.varmap_plot(varmap_file, 1.0, 1.0, kind=kind)
+    _, ax = plt.subplots()
+    with pytest.raises(ValueError, match='polar axis'):
+        gs.varmap_plot(varmap_file, 1.0, 1.0, kind='polar', ax=ax)
+    plt.close('all')
+
+@pytest.fixture
+def varmap_file_3d(tmp_path):
+    """A varmap.out of 7 x 7 x 7 lags; the value is 0 at the centre and the lag (3, 3, 0) is masked (-999)"""
+    nlag = 3
+    lags = np.arange(-nlag, nlag + 1)
+    path = tmp_path / 'varmap3d.out'
+    with open(path, 'w') as fh:
+        fh.write('test volume\n6 7 7 7 -3 -3 -3 1 1 1 1\n')
+        fh.write('Variogram\nNumber of pairs\nHead mean\nTail mean\nHead variance\nTail variance\n')
+        for lz in lags:
+            for ly in lags:
+                for lx in lags:
+                    gam = 1 - np.exp(-np.sqrt((lx / 6.0) ** 2 + (ly / 2.0) ** 2 + (lz / 1.0) ** 2))
+                    if (lx, ly, lz) == (nlag, nlag, 0):
+                        gam = -999.0
+                    fh.write('{:.6f} 100 0 0 1 1\n'.format(gam))
+    return str(path)
+
+
+def test_varmap_plot_slices_draws_the_three_planes_through_the_zero_lag(varmap_file_3d):
+    """The xy, xz and yz slices are in three 3D boxes with one cell for each lag, and the zero lag has the lowest colour"""
+    axes = gs.varmap_plot(varmap_file_3d, 1.0, 1.0, dzlag=1.0, kind='slices', vlim=(0, 1), cmap='viridis')
+    assert [ax.get_title() for ax in axes] == ['xy slice', 'xz slice', 'yz slice']
+    assert all(ax.name == '3d' for ax in axes)
+    lowest = plt.get_cmap('viridis')(0.0)
+    for ax in axes:
+        planes = ax.collections
+        assert len(planes) == 1 and len(planes[0].get_facecolor()) == 49
+        assert np.isclose(planes[0].get_facecolor(), lowest).all(axis=1).sum() == 1    # only the zero lag
+        assert ax.get_xlim() == ax.get_ylim() == ax.get_zlim() == (-3.5, 3.5)
+    plt.close('all')
+
+
+def test_varmap_plot_slices_leaves_a_masked_lag_transparent(varmap_file_3d):
+    """The lag (3, 3, 0) has too few pairs: its cell of the xy slice is transparent, the others are not"""
+    axes = gs.varmap_plot(varmap_file_3d, 1.0, 1.0, dzlag=1.0, kind='slices')
+    alpha = axes[0].collections[0].get_facecolor()[:, 3]       # matplotlib sorts the cells by depth
+    assert (alpha == 0.0).sum() == 1 and (alpha == 1.0).sum() == 48
+    plt.close('all')
+
+
+def test_varmap_plot_slices_needs_dzlag_a_volume_and_three_3d_axes(varmap_file, varmap_file_3d):
+    """The z lag size is not in the file, a flat map has no xz and yz slices, and the axes must be three 3D axes"""
+    with pytest.raises(ValueError, match='needs dzlag'):
+        gs.varmap_plot(varmap_file_3d, 1.0, 1.0, kind='slices')
+    with pytest.raises(ValueError, match='needs a volume'):
+        gs.varmap_plot(varmap_file, 1.0, 1.0, dzlag=1.0, kind='slices')
+    _, ax = plt.subplots()
+    with pytest.raises(ValueError, match='three 3D axes'):
+        gs.varmap_plot(varmap_file_3d, 1.0, 1.0, dzlag=1.0, kind='slices', ax=[ax, ax, ax])
+    plt.close('all')
+
+
+def test_example_data_varmap_has_its_lag_grid():
+    """gs.ExampleData('varmap') is the varmap.exe output of the lesson with the lag grid 81 -400 10 in x and y"""
+    varmap = gs.ExampleData('varmap')
+    grid = varmap.griddef
+    assert (grid.nx, grid.xmn, grid.xsiz, grid.ny, grid.ymn, grid.ysiz) == (81, -400.0, 10.0, 81, -400.0, 10.0)
+    assert varmap.data.shape == (6561, 6) and gs.read_varmap(varmap)['variogram'].shape == (1, 1, 81, 81)
+
+
+def test_varmap_plot_takes_the_lag_distances_from_the_lag_grid_of_a_datafile():
+    """With the example data the lag distances are not needed: the map covers -405 to 405 m and N45 is found"""
+    varmap = gs.ExampleData('varmap')
+    ax = gs.varmap_plot(varmap)
+    assert ax.get_xlim() == ax.get_ylim() == (-405.0, 405.0)
+    assert abs(gs.varmap_directions(varmap)['major'] - 45.0) <= 2.0
+    plt.close('all')
+
+
+def test_varmap_plot_needs_the_lag_distances_when_the_file_has_no_lag_grid(varmap_file):
+    """The distances are not in varmap.out, so a path without dxlag and dylag is refused, with the way out in the message"""
+    with pytest.raises(ValueError, match='not stored in varmap.out'):
+        gs.varmap_plot(varmap_file)
+    with pytest.raises(ValueError, match='not stored in varmap.out'):
+        gs.varmap_directions(varmap_file)
+    with pytest.raises(ValueError, match='not stored in varmap.out'):
+        gs.varmap_plot(gs.DataFile(varmap_file))
+    plt.close('all')
+
+
+def test_varmap_plot_checks_the_lag_grid_of_a_datafile(varmap_file):
+    """The lag grid of a DataFile must have the lags of the file and be centred on the zero lag"""
+    wrong_size = gs.DataFile(varmap_file, griddef=gs.GridDef('11 -5 1\n11 -5 1\n1 0 1'))
+    with pytest.raises(ValueError, match='has 21 x 21 x 1 lags'):
+        gs.varmap_plot(wrong_size)
+    shifted = gs.DataFile(varmap_file, griddef=gs.GridDef('21 0 1\n21 -10 1\n1 0 1'))
+    with pytest.raises(ValueError, match='centred on the zero lag'):
+        gs.varmap_plot(shifted)
+    centred = gs.DataFile(varmap_file, griddef=gs.GridDef('21 -10 1\n21 -10 1\n1 0 1'))
+    assert gs.varmap_plot(centred).get_xlim() == (-10.5, 10.5)
+    assert gs.varmap_plot(centred, dxlag=2.0).get_xlim() == (-21.0, 21.0)       # a lag distance that is given wins
+    # a grid that starts one lag too early is only refused for the lag distances that would come from it
+    off_by_one = gs.DataFile(varmap_file, griddef=gs.GridDef('21 -11 1\n21 -11 1\n1 0 1'))
+    with pytest.raises(ValueError, match='ymn is -11'):
+        gs.varmap_plot(off_by_one, dxlag=3.0)
+    assert gs.varmap_plot(off_by_one, dxlag=3.0, dylag=3.0).get_xlim() == (-31.5, 31.5)
+    plt.close('all')
+
+
+def test_varmap_plot_z_lag_grid_only_matters_for_the_slices(varmap_file_3d):
+    """A grid that is off by one in z does not stop the map, and stops the slices only if dzlag comes from it"""
+    shifted_z = gs.DataFile(varmap_file_3d, griddef=gs.GridDef('7 -3 1\n7 -3 1\n7 -4 1'))
+    assert gs.varmap_plot(shifted_z).get_xlim() == (-3.5, 3.5)
+    with pytest.raises(ValueError, match='zmn is -4'):
+        gs.varmap_plot(shifted_z, kind='slices')
+    assert len(gs.varmap_plot(shifted_z, dzlag=1.0, kind='slices')) == 3
+    plt.close('all')
+
+
+def test_varmap_plot_default_colour_map_is_diverging_and_can_be_chosen(varmap_file):
+    """RdBu_r unless cmap is given, for the map and the polar map"""
+    assert gs.varmap_plot(varmap_file, 1.0, 1.0).collections[0].get_cmap().name == 'RdBu_r'
+    assert gs.varmap_plot(varmap_file, 1.0, 1.0, kind='polar').collections[0].get_cmap().name == 'RdBu_r'
+    assert gs.varmap_plot(varmap_file, 1.0, 1.0, cmap='viridis').collections[0].get_cmap().name == 'viridis'
+    plt.close('all')
+
+
+def test_varmap_plot_slices_can_go_through_other_lags(varmap_file_3d):
+    """The slices are at the lags (x, y, z) of slice_lags: the zero lag cell is only in the plane through it"""
+    kw = dict(dzlag=1.0, kind='slices', vlim=(0, 1), cmap='viridis')
+    lowest = plt.get_cmap('viridis')(0.0)
+
+    def at_zero_lag(axes):
+        return [int(np.isclose(ax.collections[0].get_facecolor(), lowest).all(axis=1).sum()) for ax in axes]
+    assert at_zero_lag(gs.varmap_plot(varmap_file_3d, 1.0, 1.0, **kw)) == [1, 1, 1]
+    axes = gs.varmap_plot(varmap_file_3d, 1.0, 1.0, slice_lags=(0, 0, 2), **kw)
+    assert at_zero_lag(axes) == [0, 1, 1]
+    assert axes[0].get_title() == 'xy slice at z = 2 m'
+    axes = gs.varmap_plot(varmap_file_3d, 1.0, 1.0, slice_lags=(-3, 1, 0), **kw)
+    assert at_zero_lag(axes) == [1, 0, 0]
+    assert [ax.get_title() for ax in axes] == ['xy slice', 'xz slice at y = 1 m', 'yz slice at x = -3 m']
+    plt.close('all')
+
+
+def test_varmap_plot_slices_planes_are_at_the_distance_of_their_lag(varmap_file_3d):
+    """A plane is at lag * lag distance on its third axis: the yz plane at x = -6 for lag -3 and a lag distance of 2"""
+    axes = gs.varmap_plot(varmap_file_3d, 2.0, 3.0, dzlag=0.5, kind='slices', slice_lags=(-3, 1, 2))
+    faces = getattr(axes[0].collections[0], '_faces', None)
+    if faces is None:
+        pytest.skip('this matplotlib keeps the cells of a Poly3DCollection elsewhere')
+    assert np.allclose(axes[0].collections[0]._faces[:, :, 2], 1.0)       # xy slice: z = 2 lags * 0.5
+    assert np.allclose(axes[1].collections[0]._faces[:, :, 1], 3.0)       # xz slice: y = 1 lag * 3
+    assert np.allclose(axes[2].collections[0]._faces[:, :, 0], -6.0)      # yz slice: x = -3 lags * 2
+    plt.close('all')
+
+
+@pytest.mark.parametrize('slice_lags', [(4, 0, 0), (0, -4, 0), (0, 0, 4), (0.5, 0, 0), (0, 0)])
+def test_varmap_plot_slices_refuses_lags_outside_the_map(varmap_file_3d, slice_lags):
+    """The lags must be whole numbers inside the map (7 lags: -3 to 3) and three of them"""
+    with pytest.raises(ValueError, match='slice_lags must be three whole numbers'):
+        gs.varmap_plot(varmap_file_3d, 1.0, 1.0, dzlag=1.0, kind='slices', slice_lags=slice_lags)
+    plt.close('all')
