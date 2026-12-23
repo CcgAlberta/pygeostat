@@ -98,6 +98,7 @@ class Panel:
 		self.state.change(*['slicer_origin_{}'.format(i) for i in range(3)],
 						  *['slicer_normal_{}'.format(i) for i in range(3)], 'slicer_tolerance')(
 			self._on_slicer_sliders)
+		self.state.change('slicer_distance')(self._on_slicer_distance)
 		self.state.change('vertical_exaggeration')(self._on_vertical_exaggeration)
 		self.state.change('background')(self._on_background)
 		self.state.change('outline_visible', 'ruler_visible', 'axis_arrows', 'axes_visible')(self._on_scene)
@@ -203,6 +204,8 @@ class Panel:
 							for orient in ('xy', 'xz', 'yz'):
 								vuetify3.VBtn(orient.upper(), size='x-small', variant='tonal',
 											  click=(self.snap_slicer, "['{}']".format(orient)))
+						self._slider('Along normal', 'slicer_distance', 'slicer.distance_range[0]',
+									 'slicer.distance_range[1]')
 						self._slider('Tolerance', 'slicer_tolerance', 0, 50)
 						vuetify3.VCheckbox(label='Show drill holes on slice', model_value=('slicer.show_holes',),
 										   update_modelValue=(self.set_show_holes, '[$event]'),
@@ -323,9 +326,11 @@ class Panel:
 			'normal': _floats(slicer['normal']), 'tolerance': slicer['tolerance'],
 			'show_holes': slicer['show_holes'],
 			'bounds': [float(v) for pair in zip(lower, upper) for v in pair]}
+		distance, self.state.slicer['distance_range'] = self._along_normal()
 		# The sliders' own values, which the page moves while they are dragged
 		self.state.update({'slicer_origin_{}'.format(i): v for i, v in enumerate(self.state.slicer['origin'])})
 		self.state.update({'slicer_normal_{}'.format(i): v for i, v in enumerate(self.state.slicer['normal'])})
+		self.state.slicer_distance = distance
 		self.state.slicer_tolerance = self.state.slicer['tolerance']
 		self.state.vertical_exaggeration = self.viewer._vertical_exaggeration
 		self.state.background = self.viewer._background.capitalize()
@@ -618,6 +623,33 @@ class Panel:
 		tolerance = float(state.slicer_tolerance)
 		if (origin, normal, tolerance) != (tuple(self._slicer_origin()), slicer['normal'], slicer['tolerance']):
 			self._guard(lambda: self.viewer.set_slicer(origin=origin, normal=normal, tolerance=tolerance))
+
+	def _unit_normal(self):
+		"""The plane's normal, as a vector of length 1"""
+		import numpy as np
+		normal = np.array(self.viewer._slicer['normal'], dtype=float)
+		return normal / np.linalg.norm(normal)
+
+	def _along_normal(self):
+		"""Where the plane is along its own normal, and the range the scene covers along it: the origin and
+		the corners of the scene, each as a distance from (0, 0, 0) along the plane's unit normal"""
+		import numpy as np
+		normal = self._unit_normal()
+		lower, upper = _corners(self.viewer._extents) if self.viewer._extents else ([0.0] * 3, [1.0] * 3)
+		corners = np.array([[x, y, z] for x in (lower[0], upper[0]) for y in (lower[1], upper[1])
+							for z in (lower[2], upper[2])]) @ normal
+		origin = self._slicer_origin() if self.viewer._extents else (0.0, 0.0, 0.0)
+		return float(np.dot(origin, normal)), [float(corners.min()), float(corners.max())]
+
+	def _on_slicer_distance(self, slicer_distance, **changed):
+		"""The slider along the normal moved: slide the plane's origin along the normal, which keeps the
+		tilt and the other sliders' meaning, as the slider is dragged"""
+		import numpy as np
+		distance = float(slicer_distance)
+		current = self._along_normal()[0]
+		if distance != current:
+			origin = np.array(self._slicer_origin(), dtype=float) + (distance - current) * self._unit_normal()
+			self._guard(lambda: self.viewer.set_slicer(origin=tuple(origin)))
 
 	def _on_vertical_exaggeration(self, vertical_exaggeration, **changed):
 		"""The slider moved: stretch the scene with its value, as the slider is dragged"""
