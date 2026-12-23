@@ -41,6 +41,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - `accuracy_plot()` follows the updated definitions of accuracy, precision and goodness of Deutsch (2026), Paper 40, CCG Annual Report 28, and the statistics block labels them A26, P26 and G26. It also applies `stat_fontsize` and `axis_xy` (accepted but ignored before), shows the statistics as decimals, and draws coloured deviation lines from each point to the 1:1 line
+- `accuracy_plot()` and `accsim()`: P26 and G26 are calculated in Gaussian units (`reals_gaussian`, or `data` for the normal score transform) or, without them, in the units of the realizations with the variance of the true values (or `global_variance`) as the global variance; the statistics block then says that Gaussian units are better, shows a negative P26 as it is and G26 as undefined. The docstrings say that the CCG program nscore transforms values to Gaussian units. `global_variance` is None by default (1 in Gaussian units)
+- `accuracy_plot()`: the tick labels of the x axis are drawn lower, so the two 0.0 at the origin no longer overlap
 - The statistics block of `validation_plot()` shows the mean squared error (`MSE`) where it showed the root mean squared error (`RMSE`)
 - Plots that use the shared options draw tick marks by default (4 points, pointing outwards). The plot styles had no major tick marks before; set `gs.Parameters['plotting.ticks'] = False` or pass `ticks=False` to get the old look
 - The realizations of the histogram and variogram reproduction plots are drawn in a lighter grey by default (`simclr` `'0.5'`, `alpha` `0.3`)
