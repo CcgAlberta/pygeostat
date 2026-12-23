@@ -18,13 +18,14 @@ import numpy as np
 
 from . set_style import set_plot_style
 from .. pygeostat_parameters import Parameters
+from ..utility.deprecation import warn_deprecated
 
 
 @set_plot_style
 def pit_plot(arr, griddef, ax=None, orient='xz', slice_number=0, lineweight=1, color='k', iso=0.5,
             linestyle='solid', figsize=None, xlim=None, ylim=None, title=None, xlabel=None,
             ylabel=None, unit=None, rotateticks=None, randomize=False, grid=None, axis_xy=None,
-            cust_style=None, label=None, output_file=None, out_kws=None):
+            cust_style=None, label=None, output_file=None, out_kws=None, plot_style=None, custom_style=None):
     """This funcion will take an array of indicators (from lg3d) and an orientation, and plot the
     pit shell lines for a given cross section view.
 
@@ -37,7 +38,7 @@ def pit_plot(arr, griddef, ax=None, orient='xz', slice_number=0, lineweight=1, c
         arr (Array): Array (DataFrame Column) passed to the program with indicator
             values (i.e. 0 & 1)
         ax (mpl.axis): Matplotlib axis to plot the figure
-        orient (str): Orientation to slice data. 'xy', 'xz', 'yz' are the only accepted values
+        orient (str): Orientation to slice data: 'xz' or 'yz' ('xy' is not supported yet)
         slice_number (int): Location of slice to plot
         lineweight (float): Any Matplotlib line weight
         color (str): Any Matplotlib color
@@ -54,14 +55,16 @@ def pit_plot(arr, griddef, ax=None, orient='xz', slice_number=0, lineweight=1, c
             if None.
         axis_xy (bool): converts the axis to GSLIB-style axis visibility (only left and bottom
             visible) if axis_xy is True. Based on Parameters['plotting.axis_xy'] if None.
+        cust_style (dict): Deprecated, use ``custom_style``
         label (str): Legend label to be added to Matplotlib axis artist
         output_file (str): Output figure file name and location
         out_kws (dict): Optional dictionary of permissible keyword arguments to pass to
             :func:`gs.export_image() <pygeostat.plotting.export_image.export_image>`
-
+        plot_style (str): Use a predefined set of matplotlib plotting parameters
+        custom_style (dict): Alter some of the predefined parameters in the ``plot_style`` selected
 
     Returns:
-        fig (fig): Matplotlib figure instance
+        ax (mpl.axis): Matplotlib axis
 
     Examples:
         A simple call:
@@ -83,9 +86,8 @@ def pit_plot(arr, griddef, ax=None, orient='xz', slice_number=0, lineweight=1, c
         >>> import matplotlib.pyplt as plt
         ... rmin = 0
         ... rmax = pit.griddef.count()
-        ... fig = gs.pit_plot(sim.data[rmin:rmax], sim.griddef, title='Pit Outline Using LG3D output
+        ... ax = gs.pit_plot(sim.data[rmin:rmax], sim.griddef, title='Pit Outline Using LG3D output
         ...                 with Multiple Realizations')
-        ... ax = fig.gca()
 
         Then loop through the rest of the realizations (Say 50) and plot them on current axis
 
@@ -103,12 +105,17 @@ def pit_plot(arr, griddef, ax=None, orient='xz', slice_number=0, lineweight=1, c
     from .export_image import export_image
     from . utils import format_plot, _spatial_labels, _tickoverlap
     
+    if orient not in ('xz', 'yz'):
+        raise ValueError("orient must be 'xz' or 'yz' ('xy' is not supported yet), not {!r}".format(orient))
+    if cust_style is not None:
+        warn_deprecated('', message='The cust_style argument of pit_plot is deprecated: use custom_style.')
+        plt.rcParams.update(cust_style)
     # Handle dictionary defaults
     if out_kws is None:
         out_kws = dict()
     # Set-up plot if no axis is supplied
     if ax is None:
-        fig, ax = plt.subplots(1, figsize=figsize)
+        _, ax = plt.subplots(1, figsize=figsize)
     # Handle panda input
     if hasattr(arr, 'values'):
         arr = arr.values
@@ -119,19 +126,10 @@ def pit_plot(arr, griddef, ax=None, orient='xz', slice_number=0, lineweight=1, c
     binarr = np.zeros_like(arr, dtype=bool)
     binarr[arr > iso] = True
 
-    if orient == 'xy':
-        # view = binarr[slice_number, :, :]
-        print('Orientation of ', orient, ' not yet supported - to be added!')
-        return
-    elif orient == 'xz':
+    if orient == 'xz':
         view = binarr[:, slice_number, :]
-        # Get limits for orient
-    elif orient == 'yz':
-        view = binarr[:, :, slice_number]
-        # Get limits for orient
     else:
-        print('Orientation of ', orient, ' not supported')
-        return
+        view = binarr[:, :, slice_number]
 
     a = orient[0]
     b = orient[1]
@@ -172,7 +170,6 @@ def pit_plot(arr, griddef, ax=None, orient='xz', slice_number=0, lineweight=1, c
         patch = patches.PathPatch(path, facecolor='none', ec=color, lw=lineweight, ls=linestyle)
 
         ax.add_patch(patch)
-        fig = plt.gcf()
     # Add Legend artist to axis if label is passed
     if label:
         line1, = ax.plot([-9999999, -9999999, -9999999], label=label, linestyle=linestyle,
@@ -227,7 +224,4 @@ def pit_plot(arr, griddef, ax=None, orient='xz', slice_number=0, lineweight=1, c
     # Export figure
     if output_file or ('pdfpages' in out_kws):
         export_image(output_file, **out_kws)
-    if ax is None:
-        return fig
-    else:
-        return ax
+    return ax
