@@ -1,5 +1,7 @@
+.. _api:
+
 API Reference
-============
+=============
 
 This section provides detailed documentation for all modules and classes in PyGeoStat.
 
