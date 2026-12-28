@@ -85,6 +85,9 @@ Documentation = "https://www.ccgalberta.com/pygeostat/welcome.html"
 Source = "https://github.com/CcgAlberta/pygeostat"
 Issues = "https://github.com/CcgAlberta/pygeostat/issues"
 
+[tool.uv]
+required-version = "==0.14.0"
+
 [tool.setuptools.packages.find]
 where = ["src"]
 include = [
