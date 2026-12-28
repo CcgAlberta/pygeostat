@@ -23,7 +23,7 @@ def test_accuracy_summary_by_hand():
     propindic = {0.25: [1, 0, 0, 0], 0.5: [1, 1, 1, 0], 0.75: [1, 1, 0, 0]}
 
     propavg, stats = _accuracy_summary(pints, propindic, variances=[1.0, 3.0],
-                                       gaussian_variances=[0.2, 0.4])
+                                       local_variances=[0.2, 0.4])
 
     np.testing.assert_allclose(propavg['FracIn'], [0.25, 0.75, 0.5])
     assert stats['avgvar'] == pytest.approx(2.0)
@@ -44,14 +44,14 @@ def test_accuracy_summary_limits():
     none_in = {p: [0, 0] for p in pints}
     all_in = {p: [1, 1] for p in pints}
 
-    _, nothing = _accuracy_summary(pints, none_in, [1.0], gaussian_variances=[0.5])
+    _, nothing = _accuracy_summary(pints, none_in, [1.0], local_variances=[0.5])
     assert nothing['acc'] == pytest.approx(100 * (1 - 2 * 0.5))      # mean of the intervals is 0.5
     assert nothing['acc'] == 0 and nothing['goo'] == 0 and nothing['pre'] == pytest.approx(50)
-    _, perfect = _accuracy_summary(pints, all_in, [1.0], gaussian_variances=[0.0])
+    _, perfect = _accuracy_summary(pints, all_in, [1.0], local_variances=[0.0])
     assert perfect['acc'] == 100 and perfect['pre'] == 100 and perfect['goo'] == pytest.approx(100)
-    _, wide = _accuracy_summary(pints, all_in, [1.0], gaussian_variances=[1.5, 1.5])
+    _, wide = _accuracy_summary(pints, all_in, [1.0], local_variances=[1.5, 1.5])
     assert wide['pre'] == pytest.approx(-50) and np.isnan(wide['goo'])
-    _, global_twice = _accuracy_summary(pints, all_in, [1.0], gaussian_variances=[1.0], global_variance=2.0)
+    _, global_twice = _accuracy_summary(pints, all_in, [1.0], local_variances=[1.0], global_variance=2.0)
     assert global_twice['pre'] == pytest.approx(50)
     _, no_gaussian = _accuracy_summary(pints, all_in, [1.0])
     assert np.isnan(no_gaussian['pre']) and np.isnan(no_gaussian['goo']) and no_gaussian['acc'] == 100
@@ -86,13 +86,26 @@ def test_accsim_precision_in_gaussian_units(accuracy_data):
     assert shuffled['pre'] == pytest.approx(direct['pre'])
     _, transformed = gs.accsim(truth, reals, data=truth)     # transform made from the data
     assert transformed['pre'] < 100 and np.isfinite(transformed['goo'])
-    _, without = gs.accsim(truth, reals)
-    assert np.isnan(without['pre']) and np.isnan(without['goo']) and 0 <= without['acc'] <= 100
     with pytest.raises(ValueError, match='shape'):
         gs.accsim(truth, reals, reals_gaussian=gaussian[:, :5])
     import pandas as pd
     _, from_frame = gs.accsim(truth, pd.DataFrame(reals), reals_gaussian=pd.DataFrame(gaussian))
     assert from_frame['pre'] == pytest.approx(direct['pre']) and from_frame['goo'] == pytest.approx(direct['goo'])
+
+
+def test_accsim_precision_in_original_units(accuracy_data):
+    """Without Gaussian realizations or data, P uses the local variance of the realizations in their
+    own units and the variance of the true values (or ``global_variance``) as the global variance."""
+    truth, reals = accuracy_data
+    _, stats = gs.accsim(truth, reals)
+    assert stats['pre'] == pytest.approx(100 * (1 - np.mean(np.var(reals, axis=1)) / np.var(truth)))
+    assert np.isfinite(stats['goo']) and 0 <= stats['acc'] <= 100
+    _, given = gs.accsim(truth, reals, global_variance=2 * np.var(truth))
+    assert given['pre'] == pytest.approx(100 * (1 - np.mean(np.var(reals, axis=1)) / (2 * np.var(truth))))
+    _, wide = gs.accsim(truth, reals * 10)
+    assert wide['pre'] < 0 and np.isnan(wide['goo'])
+    with pytest.raises(ValueError, match='all equal'):
+        gs.accsim(np.zeros(len(truth)), reals)
 
 
 def test_accsim_default_probability_intervals(accuracy_data):

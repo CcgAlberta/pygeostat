@@ -41,7 +41,7 @@ def histogram_plot_simulation(simulated_data, reference_data, reference_variable
         #. List containing location(s) of realization file(s).
         #. String containing the location of a folder containing realization files. All files in
            the folder are read in this case.Can contain
-        #. String with a wild card search (e.g., './data/realizations/*.out')
+        #. String with a wild card search (e.g., ``'./data/realizations/*.out'``)
         #. Python generator object that yields a 1-D numpy array.
 
     The function accepts two types of reference input passed to the ``reference_data`` argument:
@@ -153,9 +153,10 @@ def histogram_plot_simulation(simulated_data, reference_data, reference_variable
         reference_data = pd.DataFrame({'value':np.random.normal(0, 1, size = size)})
 
         # Create example simulated data
-        simulated_data =pd.DataFrame(columns=['value'])
-        for i, offset in enumerate(np.random.rand(nreal)*0.04 - 0.02):
-            simulated_data= simulated_data.append(pd.DataFrame({'value':np.random.normal(offset, 1, size = size)}))
+        simulated_data = pd.concat([
+            pd.DataFrame({'value': np.random.normal(offset, 1, size=size)})
+            for offset in np.random.rand(nreal)*0.04 - 0.02
+        ])
 
         gs.histogram_plot_simulation(simulated_data, reference_data, reference_variable='value',
                                 title='Histogram Reproduction', grid=True)
