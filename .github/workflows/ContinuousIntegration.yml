@@ -20,7 +20,9 @@ jobs:
       steps:
       - uses: actions/checkout@v4
 
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version: "0.14.0"
 
       - name: Check uv.lock is up to date with pyproject.toml
         run: uv lock --check
