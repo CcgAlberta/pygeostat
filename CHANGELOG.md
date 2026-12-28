@@ -37,12 +37,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - `variogram_plot_simulation()` applies `ls`, which was accepted but ignored
 - Accuracy statistics for MIK (`accmik`): it no longer crashes (missing imports, pandas 3 indexing), the lower tail is padded with 0 instead of 1, the upper tail is padded so true values above the highest threshold are counted, and the average variance is exact instead of a random estimate. A `truth` with several columns is now an error
+- The plot styles use Calibri only where it is installed, and sans-serif otherwise. Where Calibri was missing (a Mac or Linux computer without Microsoft fonts), matplotlib printed a warning for every text of every figure and used DejaVu Sans; the figures are the same, without the warnings
+- The matplotlib settings of the user come back after a plot that draws other plots (`scatter_plots()`, `grid_slice_plot()`) and after a plot that fails; before, they were left at the pygeostat style. The panels of `scatter_plots()` keep its `plot_style` and `custom_style` for their statistics and labels
+- `scatter_plot()`, `scatter_plots()` and `scatter_plots_lu()` take `plot_style` and `custom_style`, which were passed on to matplotlib and raised an error
+- `pit_plot()` takes `plot_style` and `custom_style`; its `cust_style` was never applied and is deprecated (it now works, with a warning). Its docstring says it returns the axis, which it always did
 
 ### Changed
+- `pit_plot()` with an orientation other than `'xz'` or `'yz'` and `variogram_plot()` without the distance, variogram or index column, or with an index that is not in the data, raise a `ValueError` instead of printing a message and returning `None`
+- The `return_handle` argument of `scatter_plots_lu()` is deprecated: it had no effect, the figure is always returned
 - `accuracy_plot()` follows the updated definitions of accuracy, precision and goodness of Deutsch (2026), Paper 40, CCG Annual Report 28, and the statistics block labels them A26, P26 and G26. It also applies `stat_fontsize` and `axis_xy` (accepted but ignored before), shows the statistics as decimals, and draws coloured deviation lines from each point to the 1:1 line
+- `accuracy_plot()` and `accsim()`: P26 and G26 are calculated in Gaussian units (`reals_gaussian`, or `data` for the normal score transform) or, without them, in the units of the realizations with the variance of the true values (or `global_variance`) as the global variance; the statistics block then says that Gaussian units are better, shows a negative P26 as it is and G26 as undefined. The docstrings say that the CCG program nscore transforms values to Gaussian units. `global_variance` is None by default (1 in Gaussian units)
+- `accuracy_plot()`: the tick labels of the x axis are drawn lower, so the two 0.0 at the origin no longer overlap
 - The statistics block of `validation_plot()` shows the mean squared error (`MSE`) where it showed the root mean squared error (`RMSE`)
 - Plots that use the shared options draw tick marks by default (4 points, pointing outwards). The plot styles had no major tick marks before; set `gs.Parameters['plotting.ticks'] = False` or pass `ticks=False` to get the old look
 - The realizations of the histogram and variogram reproduction plots are drawn in a lighter grey by default (`simclr` `'0.5'`, `alpha` `0.3`)
+
+### Fixed
+- `validation_plot()` kept a square box by changing the limits of the axes, so with a figure that is not square (`figsize=(10, 6)`) the `vlim` was ignored and the 45 degree line did not reach the corners. The axes now keep their limits and the box stays square
+- `correlation_matrix_plot()` with `lower_matrix=True` wrote the wrong names under the columns: the x labels were shifted by one, so a cell could be labelled with a variable and itself. The labels now follow the data
 
 ## [1.2.0] - 2025-06-25
 
