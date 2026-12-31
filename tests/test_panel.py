@@ -295,7 +295,7 @@ def test_panel_slicer_follows_the_slider_while_it_moves(viewer, monkeypatch):
     panel = viewer.panel()
     html = panel.layout.html
     for key in ['slicer_origin_{}'.format(i) for i in range(3)] + ['slicer_normal_{}'.format(i) for i in range(3)] \
-            + ['slicer_tolerance']:
+            + ['slicer_distance', 'slicer_tolerance']:
         slider = re.search(r'<VSlider v-model="{}"[^>]*>'.format(key), html).group(0)
         assert '@' not in slider
     blocks = viewer._layers[0]
@@ -342,8 +342,45 @@ def test_panel_opacity_follows_the_slider_as_it_is_dragged(viewer):
         assert viewer._layers[1].actor.prop.opacity == 1.0
         viewer.set_layer('Estimate', opacity=0.4)
         assert panel.state.opacity_ui == {'value': 0.0, 'Estimate': 0.4}
+
+
+def test_panel_slicer_moves_along_its_own_normal(viewer):
+    """The 'Along normal' slider slides a tilted plane along its normal: the tilt and the other
+    sliders' meaning stay, the origin moves by the slider's change times the unit normal, the range is
+    what the scene covers along the normal, and a script that moves the plane moves the slider."""
+    import asyncio
+    panel = viewer.panel()
+    state = panel.state
+    lower, upper = np.array(panel.state.slicer['bounds'])[::2], np.array(panel.state.slicer['bounds'])[1::2]
+
+    async def scenario():
+        await panel.layout.ready
+        assert state.slicer['distance_range'] == [lower[2], upper[2]]      # facing up: the elevations
+        assert state.slicer_distance == state.slicer['origin'][2]
+        triggered(panel, panel.set_slicer_enabled)(True)
+        viewer.set_slicer(origin=(10.0, 20.0, 5.0), normal=(1.0, 1.0, 0.0))
+        unit = np.array([1.0, 1.0, 0.0]) / np.sqrt(2)
+        corners = np.array([[x, y, z] for x in (lower[0], upper[0]) for y in (lower[1], upper[1])
+                            for z in (lower[2], upper[2])]) @ unit
+        np.testing.assert_allclose(state.slicer['distance_range'], [corners.min(), corners.max()])
+        np.testing.assert_allclose(state.slicer_distance, np.dot([10.0, 20.0, 5.0], unit))
+        await drag(panel, slicer_distance=state.slicer_distance + 5.0)
+        np.testing.assert_allclose(viewer._slicer['origin'], np.array([10.0, 20.0, 5.0]) + 5.0 * unit)
+        assert viewer._slicer['normal'] == (1.0, 1.0, 0.0) and viewer._slicer['origin'][2] == 5.0
+        np.testing.assert_allclose(state.slicer_distance, np.dot([10.0, 20.0, 5.0], unit) + 5.0)
+        await drag(panel, slicer_distance=state.slicer_distance - 5.0)
+        np.testing.assert_allclose(viewer._slicer['origin'], [10.0, 20.0, 5.0])
         await panel.server.stop()
     asyncio.run(scenario())
+
+
+
+
+
+def test_panel_of_a_viewer_without_layers_has_a_slicer_distance():
+    """A panel on a viewer with no layer yet still starts: the slicer's slider has the range of the unit box."""
+    panel = gs.Viewer(off_screen=True).panel()
+    assert panel.state.slicer['distance_range'] == [0.0, 1.0] and panel.state.slicer_distance == 0.0
 
 
 def test_panel_vertical_exaggeration_follows_the_slider(viewer):
