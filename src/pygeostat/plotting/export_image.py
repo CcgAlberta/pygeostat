@@ -21,7 +21,7 @@ from PIL import PngImagePlugin
 
 
 def export_image(output_file=None, fltype=None, pad=0.03, dpi=300, custom=None, pdfpages=None, delim=None,
-              Metadata=True, **kwargs):
+              Metadata=True, editable=False, **kwargs):
     """
     This function exports a figure with the specified file name and type(s) to the specified
     location. Multiple file types can be exported at once. Avoids the use of plt.tight_layout()
@@ -60,6 +60,18 @@ def export_image(output_file=None, fltype=None, pad=0.03, dpi=300, custom=None, 
             PDF files with multiple pages.
         delim (str): delimiter in the output_file str passes that indicates different types of files. set
             to `None` to ensure filenames with spaces can be used.
+        editable (bool): Keep the text of svg and pdf files as text so that the files can be edited in
+            other software (Inkscape, Illustrator): text elements in svg files instead of outlines of the
+            letters, and TrueType fonts in pdf files instead of Type 3 fonts. It is off by default, so
+            that svg and pdf files stay the same for people who already use them. The png, eps and ps
+            files are not changed. Parts drawn as images (for example the cells of a map) stay images.
+
+            Note on fonts in svg files: an svg with editable text only names the fonts, it does not
+            contain them. The font of the figure has to be installed on the computer that opens the
+            file, otherwise the viewer or editor replaces it with another font and the text looks
+            different (for example a serif font). A pdf embeds its fonts and looks the same everywhere.
+            A ``pdfpages`` object is not covered, because its fonts are written when you close it:
+            set ``mpl.rcParams['pdf.fonttype'] = 42`` before closing it
         kwargs: Any other permissible keyword arguments to send to plt.savefig() (e.g., )
 
     Examples:
@@ -100,6 +112,13 @@ def export_image(output_file=None, fltype=None, pad=0.03, dpi=300, custom=None, 
             gs.export_image(output_file=['../Figures/png/histplt', '../Figures/eps/histplt'], custom={600:'png'})
             #'histplt.png' @ 300 dpi and 'histplt_600.png' @ 600 dpi are placed in '../Figures/png/' while 'histplt.eps' is placed in '../Figures/eps/'
 
+        A call exporting svg and pdf files with text that can be edited in other software:
+
+        .. code-block:: python
+
+            gs.export_image(output_file='../Figures/histplt', fltype=['svg', 'pdf'], editable=True)
+            # 'histplt.svg' and 'histplt.pdf' are exported with text elements and TrueType fonts
+
         Create a PDFPages matplotlib object and save the figure to it:
 
         .. code-block:: python
@@ -112,6 +131,8 @@ def export_image(output_file=None, fltype=None, pad=0.03, dpi=300, custom=None, 
             pdfpages.close()
 
     """
+    editable_rc = {'svg.fonttype': 'none', 'pdf.fonttype': 42} if editable else {}
+
     def exporttompl(flname, dpi, Metadata, **kwargs):
         """
         Small function to pass information to matplotlib for exporting images for easier
@@ -121,16 +142,19 @@ def export_image(output_file=None, fltype=None, pad=0.03, dpi=300, custom=None, 
 
         # Set up a pdfpage automatically so we can insert metadata
         if flext.lower() == '.pdf':
-            pdffig = PdfPages(flname)
-            plt.savefig(pdffig, format='pdf', bbox_inches='tight', pad_inches=pad,
-                        dpi=dpi, **kwargs)
-            if Metadata:
-                meta_dictionary = pdffig.infodict()
-                for meta in Metadata:
-                    meta_dictionary[meta] = Metadata[meta]
-            pdffig.close()
+            # The fonts are written when the file is closed, so the settings also cover the close
+            with mpl.rc_context(editable_rc):
+                pdffig = PdfPages(flname)
+                plt.savefig(pdffig, format='pdf', bbox_inches='tight', pad_inches=pad,
+                            dpi=dpi, **kwargs)
+                if Metadata:
+                    meta_dictionary = pdffig.infodict()
+                    for meta in Metadata:
+                        meta_dictionary[meta] = Metadata[meta]
+                pdffig.close()
         else:
-            plt.savefig(flname, bbox_inches='tight', pad_inches=pad, dpi=dpi, **kwargs)
+            with mpl.rc_context(editable_rc):
+                plt.savefig(flname, bbox_inches='tight', pad_inches=pad, dpi=dpi, **kwargs)
             # Correct EPS or PS font definition if needed
 
             if flext in ['.eps', '.ps']:
