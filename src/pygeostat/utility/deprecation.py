@@ -143,6 +143,19 @@ def warn_deprecated(
     warnings.warn(message, gsDeprecation, stacklevel=1)
 
 
+def renamed_argument(function, old_name, old_value, new_name, new_value):
+    """
+    Return the value of an argument that was renamed. Warn when the old name was used, and raise an
+    error when both names were used.
+    """
+    if old_value is None:
+        return new_value
+    warn_deprecated('', message='The %s argument of %s is deprecated: use %s.' % (old_name, function, new_name))
+    if new_value is not None:
+        raise TypeError('%s got both %s and %s: use only %s.' % (function, old_name, new_name, new_name))
+    return old_value
+
+
 def deprecated(since, message='', name='', alternative='', pending=False,
                obj_type=None, addendum=''):
     """

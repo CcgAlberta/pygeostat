@@ -2224,10 +2224,68 @@ def test_scatter_plot_hist_y_histogram_is_clear_of_the_colour_bar():
 def test_scatter_plot_hist_weights_the_statistics():
     rng = np.random.default_rng(4)
     x, y, w = rng.normal(0, 1, 100), rng.normal(0, 1, 100), rng.uniform(0.2, 3, 100)
-    ax = gs.scatter_plot(x, y, wt=w, hist=True)
+    ax = gs.scatter_plot(x, y, weights=w, hist=True)
     mean = np.average(x, weights=w)
     assert '$m$ = %.2f' % mean in ax.histx.texts[0].get_text()
     assert '$\\sigma$ = %.2f' % np.sqrt(np.average((x - mean) ** 2, weights=w)) in ax.histx.texts[0].get_text()
+    plt.close('all')
+
+
+def _all_text(figure_or_ax):
+    axes = figure_or_ax.axes if isinstance(figure_or_ax, plt.Figure) else [figure_or_ax]
+    return [t.get_text() for a in axes for t in a.texts]
+
+
+def test_the_scatter_plots_take_weights_and_still_accept_wt_lowwt_and_uppwt():
+    """The old names still give the same plot, with a warning; both names together are an error"""
+    from pygeostat.utility.deprecation import PygeostatDeprecationWarning as deprecation
+    rng = np.random.default_rng(7)
+    data = pd.DataFrame(rng.normal(0, 1, (60, 3)), columns=['a', 'b', 'c'])
+    data['w'], data['v'] = rng.uniform(0.2, 3, 60), rng.uniform(0.2, 3, 60)
+    w, cols = data['w'].values, ['a', 'b', 'c']
+    with warnings.catch_warnings():
+        warnings.simplefilter('error', category=deprecation)
+        for call in (lambda: gs.scatter_plot(data['a'], data['b'], weights=w),
+                     lambda: gs.scatter_plots(data, cols, weights='w'),
+                     lambda: gs.scatter_plots_lu(data, data, lower_variables=cols, upper_variables=cols,
+                                                 lower_weights='w', upper_weights='v')):
+            call()
+    new = _all_text(gs.scatter_plot(data['a'], data['b'], weights=w))
+    assert new != _all_text(gs.scatter_plot(data['a'], data['b']))
+    with pytest.warns(deprecation, match='wt argument of scatter_plot'):
+        assert _all_text(gs.scatter_plot(data['a'], data['b'], wt=w)) == new
+    new = _all_text(gs.scatter_plots(data, cols, weights='w'))
+    assert new != _all_text(gs.scatter_plots(data, cols))
+    with pytest.warns(deprecation, match='wt argument of scatter_plots'):
+        assert _all_text(gs.scatter_plots(data, cols, wt='w')) == new
+    kw = dict(lower_variables=cols, upper_variables=cols)
+    new = _all_text(gs.scatter_plots_lu(data, data, lower_weights='w', upper_weights='v', **kw))
+    assert new != _all_text(gs.scatter_plots_lu(data, data, **kw))
+    with pytest.warns(deprecation) as record:
+        assert _all_text(gs.scatter_plots_lu(data, data, lowwt='w', uppwt='v', **kw)) == new
+    assert sorted(str(r.message).split()[1] for r in record) == ['lowwt', 'uppwt']
+    for call in (lambda: gs.scatter_plot(data['a'], data['b'], weights=w, wt=w),
+                 lambda: gs.scatter_plots(data, cols, weights='w', wt='w'),
+                 lambda: gs.scatter_plots_lu(data, data, lower_weights='w', lowwt='w', **kw)):
+        with pytest.warns(deprecation), pytest.raises(TypeError, match='use only'):
+            call()
+    plt.close('all')
+
+
+def test_probability_plot_takes_weights_and_still_accepts_wt():
+    from pygeostat.utility.deprecation import PygeostatDeprecationWarning as deprecation
+    rng = np.random.default_rng(7)
+    data, w = rng.normal(0, 1, 60), rng.uniform(0.2, 3, 60)
+    points = lambda a: a.collections[0].get_offsets().data
+    with warnings.catch_warnings():
+        warnings.simplefilter('error', category=deprecation)
+        ax = gs.probability_plot(data, weights=w)
+    with pytest.warns(deprecation, match='wt argument of probability_plot'):
+        old = gs.probability_plot(data, wt=w)
+    assert np.array_equal(points(old), points(ax))
+    assert not np.array_equal(points(gs.probability_plot(data)), points(ax))
+    with pytest.warns(deprecation), pytest.raises(TypeError, match='use only'):
+        gs.probability_plot(data, weights=w, wt=w)
     plt.close('all')
 
 
