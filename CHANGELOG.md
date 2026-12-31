@@ -34,6 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `gs.scatter_plot_3d()`: 3D scatter plot with optional `drop_lines`, a list of data sets (each with its own colour and legend entry, `labels`), `zlim`, log scales (`logx`, `logy`, `logz`), statistics chosen with `stat_blk` (`'all'`, `'minimal'`, a list or none), and the shared options `ticks`, `fontsize`, `xlim`, `ylim`, `background`
 - The new plots take the values that would otherwise be fixed in the code as arguments, with the previous values as defaults: `legend_kws`, `fill_color` and `fill_alpha`, `line45_kws`, `stat_bbox`, `label_kws`, `drop_kws`, `cbar_kws`, `stat_xy` and others, named in their docstrings
 - 3D layer panel: the axis tick spacing can be typed as well as picked from the list
+- `gs.ViewerGrid` arranges several 3D scenes in a grid: `save_screenshot()` writes them side by side in one picture, `panel()` shows them in one page with the panel's controls for one scene at a time, and `link_cameras()` makes them turn together
 
 ### Fixed
 - `variogram_plot_simulation()` applies `ls`, which was accepted but ignored
@@ -60,6 +61,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 3D panel: the opacity and tube radius sliders change the layer while they are dragged (the tube radius slider used to draw the tubes when it was let go)
 - 3D viewer: the colour bars share the right side of the window, and a colour bar keeps its place when its layer is coloured by another variable
 - 3D viewer: a threshold cuts the variable the layer is coloured by, and is taken off when that variable changes
+- 3D layer panel: an **Along normal** slider moves the slicer's plane along its own normal, keeping its tilt
 
 ### Fixed
 - `validation_plot()` kept a square box by changing the limits of the axes, so with a figure that is not square (`figsize=(10, 6)`) the `vlim` was ignored and the 45 degree line did not reach the corners. The axes now keep their limits and the box stays square

@@ -55,12 +55,14 @@ class Panel:
 	Parameters:
 		viewer (gs.Viewer): the scene to control
 		views_folder (str): folder of the saved views, see :meth:`Viewer.panel() <pygeostat.plotting3d.viewer.Viewer.panel>`
+		grid (gs.ViewerGrid): the scenes of a grid. The page then shows all of them in the grid's shape and the
+			controls act on one at a time, chosen in the page (``viewer`` is the first one)
 
 	Attributes:
 		layout: the page. A panel shows itself when it is the last line of a notebook cell
 	"""
 
-	def __init__(self, viewer, views_folder='views'):
+	def __init__(self, viewer, views_folder='views', grid=None):
 		import uuid
 		try:
 			from trame.app import get_server
@@ -70,15 +72,16 @@ class Panel:
 		except ImportError:
 			raise ImportError('The layer panel requires trame: pip install "pygeostat[view3d-panel]"') from None
 		self.viewer = viewer
+		self.grid = grid
+		self.viewers = [viewer] if grid is None else list(grid.viewers)
 		self.views_folder = views_folder
-		# The range of the tube radius slider of each drill hole layer, from the radius it first had
-		self._radius_ranges = {}
+		# For each viewer: the range of the tube radius slider of each drill hole layer, from the radius it
+		# first had, and the lowest value typed for the threshold of each layer, kept while the threshold is off
+		self._caches = {id(v): {'radius_ranges': {}, 'typed_min': {}} for v in self.viewers}
 		# The preview bar of each colormap offered, made once
 		self._gradients = {}
 		# Set while a button changes the scene in several steps, so the page is sent only the result
 		self._paused = False
-		# The lowest value typed for the threshold of each layer, kept while the threshold is off
-		self._typed_min = {}
 		# A new name each time: get_server caches by name, so a fixed one would share state
 		self.server = get_server('pygeostat_{}'.format(uuid.uuid4().hex[:8]), client_type='vue3')
 		self.state = self.server.state
@@ -91,8 +94,13 @@ class Panel:
 		# trame_pyvista keeps one viewer per plotter, tied to the server it was made with, so one
 		# left from an earlier panel of this viewer would draw on that panel's server
 		import trame_pyvista.ui
-		trame_pyvista.ui._VIEWERS.pop(viewer.plotter._id_name, None)
-		self._view = get_viewer(viewer.plotter, server=self.server)
+		self._views = []
+		for each in self.viewers:
+			trame_pyvista.ui._VIEWERS.pop(each.plotter._id_name, None)
+			self._views.append(get_viewer(each.plotter, server=self.server))
+		self.state.grid_view = 0
+		self.state.grid_views = [] if grid is None else [{'title': title or 'View {}'.format(number + 1), 'value': number}
+														 for number, title in enumerate(grid.titles)]
 		self.refresh()
 		self._enable_picking()
 		self.state.change(*['slicer_origin_{}'.format(i) for i in range(3)],
@@ -100,6 +108,8 @@ class Panel:
 			self._on_slicer_sliders)
 		self.state.change('opacity_ui')(self._on_opacity_sliders)
 		self.state.change('radius_ui')(self._on_radius_sliders)
+		self.state.change('slicer_distance')(self._on_slicer_distance)
+		self.state.change('grid_view')(self._on_grid_view)
 		self.state.change('vertical_exaggeration')(self._on_vertical_exaggeration)
 		self.state.change('background')(self._on_background)
 		self.state.change('outline_visible', 'ruler_visible', 'axis_arrows', 'axes_visible')(self._on_scene)
@@ -108,6 +118,9 @@ class Panel:
 		with SinglePageWithDrawerLayout(self.server) as self.layout:
 			self.layout.title.set_text('Layers')
 			with self.layout.drawer:
+				if grid is not None:
+					vuetify3.VSelect(label='Controls for', v_model=('grid_view',), items=('grid_views',),
+									 density='compact', hide_details=True, classes='ma-2')
 				html.Div('{{ message }}', v_if='message', classes='text-caption text-error ma-2')
 				with vuetify3.VCard(v_if='axes.has_ruler', variant='outlined', classes='ma-2'):
 					with vuetify3.VCardText():
@@ -203,6 +216,8 @@ class Panel:
 							for orient in ('xy', 'xz', 'yz'):
 								vuetify3.VBtn(orient.upper(), size='x-small', variant='tonal',
 											  click=(self.snap_slicer, "['{}']".format(orient)))
+						self._slider('Along normal', 'slicer_distance', 'slicer.distance_range[0]',
+									 'slicer.distance_range[1]')
 						self._slider('Tolerance', 'slicer_tolerance', 0, 50)
 						vuetify3.VCheckbox(label='Show drill holes on slice', model_value=('slicer.show_holes',),
 										   update_modelValue=(self.set_show_holes, '[$event]'),
@@ -275,7 +290,29 @@ class Panel:
 						html.Div('{{ note }}', v_if='note', classes='text-caption mt-1')
 			with self.layout.content:
 				with vuetify3.VContainer(fluid=True, classes='pa-0 fill-height'):
-					self._view.ui(add_menu=False)
+					if grid is None:
+						self._view.ui(add_menu=False)
+					else:
+						rows, columns = grid.shape
+						with html.Div(style='display: grid; width: 100%; height: 100%; gap: 4px; '
+											'grid-template-columns: repeat({}, minmax(0, 1fr)); '
+											'grid-template-rows: repeat({}, minmax(0, 1fr))'.format(columns, rows)):
+							for view in self._views:
+								with html.Div(style='position: relative; min-width: 0; min-height: 0; overflow: hidden'):
+									view.ui(add_menu=False)
+
+	@property
+	def _view(self):
+		"""The page's 3D view of the viewer the controls act on"""
+		return self._views[self.viewers.index(self.viewer)]
+
+	@property
+	def _radius_ranges(self):
+		return self._caches[id(self.viewer)]['radius_ranges']
+
+	@property
+	def _typed_min(self):
+		return self._caches[id(self.viewer)]['typed_min']
 
 	@staticmethod
 	def _slider(label, key, low, high, step=None):
@@ -328,9 +365,11 @@ class Panel:
 			'normal': _floats(slicer['normal']), 'tolerance': slicer['tolerance'],
 			'show_holes': slicer['show_holes'],
 			'bounds': [float(v) for pair in zip(lower, upper) for v in pair]}
+		distance, self.state.slicer['distance_range'] = self._along_normal()
 		# The sliders' own values, which the page moves while they are dragged
 		self.state.update({'slicer_origin_{}'.format(i): v for i, v in enumerate(self.state.slicer['origin'])})
 		self.state.update({'slicer_normal_{}'.format(i): v for i, v in enumerate(self.state.slicer['normal'])})
+		self.state.slicer_distance = distance
 		self.state.slicer_tolerance = self.state.slicer['tolerance']
 		self.state.vertical_exaggeration = self.viewer._vertical_exaggeration
 		self.state.background = self.viewer._background.capitalize()
@@ -368,6 +407,25 @@ class Panel:
 			self._paused = False
 		self.refresh()
 
+	def _disable_picking(self):
+		"""Stop a click on the controlled viewer's drill holes from picking"""
+		plotter = self.viewer.plotter
+		plotter.disable_picking()
+		for tag in self.viewer._pick_observers:
+			plotter.iren.remove_observer(tag)
+		self.viewer._pick_observers = []
+
+	def _on_grid_view(self, grid_view, **changed):
+		"""Another scene was chosen: the controls act on it, and a click picks in it"""
+		viewer = self.viewers[int(grid_view)]
+		if viewer is not self.viewer:
+			self._clear_pick()
+			self._disable_picking()
+			self.viewer = viewer
+			self._enable_picking()
+			self.state.message = ''
+			self.refresh()
+
 	def _enable_picking(self):
 		"""Let a click on a drill hole show its values. The picker is pyvista's, which calls
 		``_on_pick`` with what was hit. A left click picks too, and a drag does not: a left press
@@ -376,9 +434,7 @@ class Panel:
 		button release event"""
 		plotter = self.viewer.plotter
 		# A panel made before this one on the same viewer picks no more
-		plotter.disable_picking()
-		for tag in self.viewer._pick_observers:
-			plotter.iren.remove_observer(tag)
+		self._disable_picking()
 		# The picker's own tolerance would snap a click that misses to a hole 40 to 80 pixels
 		# away, so ``_on_pick`` measures the distance on the screen itself
 		plotter.enable_point_picking(callback=self._on_pick, picker='cell', use_picker=True, show_message=False,
@@ -636,6 +692,33 @@ class Panel:
 			if layer.radius is not None and layer.name in radius_ui and float(radius_ui[layer.name]) != layer.radius:
 				value = float(radius_ui[layer.name])
 				self._try(layer.name, lambda: {'radius': value})
+
+	def _unit_normal(self):
+		"""The plane's normal, as a vector of length 1"""
+		import numpy as np
+		normal = np.array(self.viewer._slicer['normal'], dtype=float)
+		return normal / np.linalg.norm(normal)
+
+	def _along_normal(self):
+		"""Where the plane is along its own normal, and the range the scene covers along it: the origin and
+		the corners of the scene, each as a distance from (0, 0, 0) along the plane's unit normal"""
+		import numpy as np
+		normal = self._unit_normal()
+		lower, upper = _corners(self.viewer._extents) if self.viewer._extents else ([0.0] * 3, [1.0] * 3)
+		corners = np.array([[x, y, z] for x in (lower[0], upper[0]) for y in (lower[1], upper[1])
+							for z in (lower[2], upper[2])]) @ normal
+		origin = self._slicer_origin() if self.viewer._extents else (0.0, 0.0, 0.0)
+		return float(np.dot(origin, normal)), [float(corners.min()), float(corners.max())]
+
+	def _on_slicer_distance(self, slicer_distance, **changed):
+		"""The slider along the normal moved: slide the plane's origin along the normal, which keeps the
+		tilt and the other sliders' meaning, as the slider is dragged"""
+		import numpy as np
+		distance = float(slicer_distance)
+		current = self._along_normal()[0]
+		if distance != current:
+			origin = np.array(self._slicer_origin(), dtype=float) + (distance - current) * self._unit_normal()
+			self._guard(lambda: self.viewer.set_slicer(origin=tuple(origin)))
 
 	def _on_vertical_exaggeration(self, vertical_exaggeration, **changed):
 		"""The slider moved: stretch the scene with its value, as the slider is dragged"""

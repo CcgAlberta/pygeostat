@@ -124,6 +124,27 @@ have a legend and be saved like any matplotlib figure. It draws the scene off sc
 vertical exaggeration and the camera of the viewer. It works without a display, which is also how the
 tests run.
 
+## Several scenes in one picture
+
+To compare two or more scenes, make each one with `gs.view3d()` (leave out `viewer`, so each call makes a new
+scene) and put them in a `gs.ViewerGrid`. `save_screenshot()` writes one picture with the scenes side by side,
+like a matrix of 2D plots, each with its title above it (the `label` of its layer, or the `titles` you give).
+The scenes keep their own layers, colour bars and cameras; each is drawn as it is when you save. `shape=(rows,
+columns)` arranges more scenes in a grid; the default is one row.
+
+```python
+left = gs.view3d(blocks, 'Estimate', griddef=grid, label='Estimate')
+right = gs.view3d(holes, 'Bitumen', trace=True, radius=30, label='Holes')
+gs.ViewerGrid([left, right]).save_screenshot('compare.png')
+```
+
+`views = gs.ViewerGrid([left, right])` followed by `views.panel()` as the last line of a cell shows the scenes
+next to each other in one page, in the shape of the grid, with the controls of the panel below for one scene
+at a time: choose it in **Controls for**. Clicking a drill hole picks it in the chosen scene. A scene that looks
+cropped in its cell can be framed again with **Fit view**. `views.link_cameras()` makes the scenes turn together:
+when you let go of the mouse after turning or zooming one scene, the others take its direction and zoom, each
+about its own centre (panning is not copied).
+
 ## Interactive panel
 
 `viewer.panel()` shows the scene with a panel of controls beside it. It needs a few more packages
@@ -169,7 +190,9 @@ the panel and changes nothing.
 
 **Slicer.** One plane for the whole scene. Tick **Enable slicer** and move the plane with the Origin X,
 Y and Z sliders, tilt it with the Normal X, Y and Z sliders, or press **XY**, **XZ** or **YZ** to face
-it along an axis. Block layers then show only the cut through the plane, and the drill holes are
+it along an axis. **Along normal** slides the plane straight along its own normal and keeps its tilt (its
+value is the distance of the plane from (0, 0, 0) measured along the normal, in the units of your data,
+and its range is what the scene covers in that direction). Block layers then show only the cut through the plane, and the drill holes are
 hidden. **Show drill holes on slice** shows the holes that cross the plane: only the holes whose tube
 reaches it, and of those the part within the **Tolerance** (the thickness, in the units of your data,
 of the band around the plane). The cut follows the sliders as you drag them.
