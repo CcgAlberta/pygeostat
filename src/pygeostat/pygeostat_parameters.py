@@ -267,7 +267,7 @@ default_parameters = {
 	'plotting.xabbrev': ['E', _validate_string_or_None],
 	'plotting.yabbrev': ['N', _validate_string_or_None],
 	'plotting.zabbrev': ['Elev', _validate_string_or_None],
-	'plotting.gammasize': [3.0, _validate_float],
+	'plotting.gammasize': [1.0, _validate_float],
 	'plotting.lagname': ['Lag Distance', _validate_string_or_None],
 	'plotting.rotateticks': [[0, 0], _validate_list_or_None],
 	'plotting.nticks': [None, _validate_list_int_or_None],
@@ -369,9 +369,9 @@ default_parameter_descriptions = {
 	'plotting.zabbrev': ('Abbreviated name (str) that is used for the z coordinate '
 						 'label for map/cross-section plots, e.g., Elevation or Z'),
 	'plotting.gammasize': ('The size of gamma symbols in variogram plots are '
-						   'Matplotlib.rcParams["font.size"] multiplied with this value.'),
+						   'Matplotlib.rcParams["xtick.labelsize"] multiplied with this value.'),
 	'plotting.lagname': ('Name (str) to use on the x-axis of variogram plots, '
-						 'e.g., Lag or h'),
+						 'followed by the unit in brackets, e.g., Lag Distance or Lag'),
 	'plotting.rotateticks': ('If None, the pygeostat tickoverlap attempts to optimize tick, '
 							 'label angles to minimize overlap in the absence of a kwarg., '
 							 'If [xangle, yangle] (e.g., [0, 0], then these angles are used '

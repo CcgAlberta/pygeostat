@@ -9,10 +9,10 @@
 # Imports
 #-----------------------------------------------------------------------------
 
-import matplotlib as mpl
 import matplotlib.pyplot as plt
 
 from . set_style import set_plot_style
+from . variogram_plot import _lag_label, _tick_label_size
 from .. pygeostat_parameters import Parameters
 
 @set_plot_style
@@ -236,17 +236,12 @@ def variogram_plot_simulation(simulated_data, simulated_var_id, reference_data=F
     # Plot figure and axis labels
     if unit is None:
         unit = Parameters['plotting.unit']
-    if unit is None or unit == '':
-        unit = ''
-    else:
-        unit = ' ({})'.format(unit)
     if xlabel is None:
-        ax.set_xlabel(Parameters['plotting.lagname'] + unit)
+        ax.set_xlabel(_lag_label(unit), fontsize=_tick_label_size())
     if xlabel:
         ax.set_xlabel(xlabel)
     if ylabel is None:
-        ax.set_ylabel(r'$\gamma$   ', fontsize=mpl.rcParams['font.size'] *
-                      Parameters['plotting.gammasize'], rotation=0)
+        ax.set_ylabel(r'$\gamma(h)$', fontsize=_tick_label_size() * Parameters['plotting.gammasize'])
     if ylabel:
         ax.set_ylabel(ylabel)
     if title is None:
