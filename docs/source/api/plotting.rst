@@ -237,6 +237,14 @@ Variogram Plot
 ***********************
 .. autofunction:: pygeostat.plotting.variogram_plot
 
+Variogram Map
+***********************
+.. autofunction:: pygeostat.plotting.varmap_plot
+
+.. autofunction:: pygeostat.plotting.varmap_directions
+
+.. autofunction:: pygeostat.plotting.read_varmap
+
 Loading Plot
 ***********************
 .. autofunction:: pygeostat.plotting.loadings_plot
